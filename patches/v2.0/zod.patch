@@ -1,0 +1,31 @@
+diff --git a/zod.js b/zod.js
+--- a/zod.js
++++ b/zod.js
+@@ -385,8 +385,11 @@
+     pregnancy_history: BriefNote(180),
+     debt_status: BriefNote(180),
+     sexual_history: ObjectSchema({
+-      basic: BriefNote(400), advanced: BriefNote(400), extreme: BriefNote(400), special: BriefNote(400),
+-    }).optional(),
++      basic: LooseString('').transform(value => value.slice(0, 400)),
++      advanced: LooseString('').transform(value => value.slice(0, 400)),
++      extreme: LooseString('').transform(value => value.slice(0, 400)),
++      special: LooseString('').transform(value => value.slice(0, 400)),
++    }),
+   });
+ 
+   // 双层擦边穿搭与剥离状态子结构
+@@ -1283,7 +1286,12 @@
+         if (prior[key] && girl[key]) combined[key] = { ...prior[key], ...girl[key] };
+       }
+       if (prior.body_profile?.sexual_history && girl.body_profile?.sexual_history) {
+-        combined.body_profile.sexual_history = { ...prior.body_profile.sexual_history, ...girl.body_profile.sexual_history };
++        const mergedHist = { ...prior.body_profile.sexual_history };
++        for (const hk of ['basic', 'advanced', 'extreme', 'special']) {
++          const hv = girl.body_profile.sexual_history[hk];
++          if (typeof hv === 'string' && hv.trim()) mergedHist[hk] = hv;
++        }
++        combined.body_profile.sexual_history = mergedHist;
+       }
+       return [id, combined];
+     }));

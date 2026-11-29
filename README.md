@@ -1,12 +1,13 @@
-# 金河九号机补丁与扩展（支持 v1.6.4 / v1.8.7 / v1.9.3 / v1.9.4）
+# 金河九号机补丁与扩展（支持 v1.6.4 / v1.8.7 / v1.9.3 / v1.9.4 / v2.0）
 
-源自对金河县九号随身机的持续本地适配，现已支持 **`v1.6.4`、`v1.8.7`、`v1.9.3`、`v1.9.4`** 四个版本的模块补丁，并提供**零侵入跨端同步与酒馆代发修复扩展**、ComfyUI 工作流与合并预览工具。
+源自对金河县九号随身机的持续本地适配，现已支持 **`v1.6.4`、`v1.8.7`、`v1.9.3`、`v1.9.4`、`v2.0`** 五个版本的模块补丁，并提供**零侵入跨端同步与酒馆代发修复扩展**、ComfyUI 工作流与合并预览工具。
 
 ## 版本支持一览
 
 | 版本 | 补丁目录 | 说明 |
 | --- | --- | --- |
-| **v1.9.4（最新）** | [patches/v1.9.4/](patches/v1.9.4/) | 官方已合入 `scene.date` 日期追踪、`\u003c/script` 闭合转义与 `IndexedDB` 照片/主题本地存储；本补丁新增**自建地产删除联动撤回挂牌 + 钱包「撤回」按钮（修复删掉自建地产后钱包仍残留且占用重名的问题）**，并保留无限腰力与绿泡泡互通，附 `baseline.json` 校验摘要 |
+| **v2.0（最新）** | [patches/v2.0/](patches/v2.0/) | 修复 `body_profile.sexual_history`（基础/进阶/极限/情境经历）默认 `.optional()` 缺失导致 MVU `replace` 写入失败一直显示「未记录」的问题，并加固熟人重逢合并时的非空保护，附 `baseline.json` 校验摘要 |
+| **v1.9.4** | [patches/v1.9.4/](patches/v1.9.4/) | 官方已合入 `scene.date` 日期追踪、`\u003c/script` 闭合转义与 `IndexedDB` 照片/主题本地存储；本补丁新增**自建地产删除联动撤回挂牌 + 钱包「撤回」按钮（修复删掉自建地产后钱包仍残留且占用重名的问题）**，并保留无限腰力与绿泡泡互通，附 `baseline.json` 校验摘要 |
 | **v1.9.3** | [patches/v1.9.3/](patches/v1.9.3/) | 适配 `v1.9.3` 新版，新增自动 `YYYY-MM-DD` 日期追踪（`scene.date`），保留无限腰力、绿泡泡互通、熟人重登场与状态栏修复，附 `baseline.json` 校验摘要 |
 | **v1.8.7** | [patches/v1.8.7/](patches/v1.8.7/) | 拆分可审阅的 `phone-host.patch`、`phone-ui.patch`、`zod.patch`、`turn.patch`、`status-ui.patch` 与 `baseline.json` |
 | **v1.6.4** | [patches/](patches/) | 最初基线版本，配套 `scripts/apply.mjs` 一键生成合并预览 |
@@ -23,6 +24,7 @@
 
 | 模块 | 改动 |
 | --- | --- |
+| 分类性经历修复（`v2.0`） | 修复 `BodyProfileSchema.sexual_history`（`basic` / `advanced` / `extreme` / `special`）因 `.optional()` 在新角色出场时不存在，导致 AI 输出 `op: "replace"` 被 MVU 静默丢弃、长期显示「未记录」的问题：① 在 `Zod` 中移除 `.optional()`，默认初始化为空字符串字段；② 熟人重逢合并时仅用非空字符串覆盖旧值，防止空串冲掉已有经历。 |
 | 自建地产删除与挂牌撤回（`v1.9.4`） | 修复地图删除自建地点时未清理 MVU `state.player.custom_property_offers[id]` 导致钱包残留及新建同名报「同名物业已登记」的问题：① `Zod` 新增 `unregister-property` action（仅撤回未买断挂牌，已买断自有物业受保护）；② 宿主层 `savedPhoneActions` 加入 `'unregister-property'` 确保同步落盘；③ 地图 `removeCustomPlace` 删除前自动调用撤回并加防连点保护；④ 钱包「可买断物业」列表为 `custom_*` 挂牌新增「撤回」按钮，支持一键清理历史残留并同步刷新背景地图页。 |
 | 自动日期追踪（`v1.9.3` / `v1.9.4` 官方已合入） | 以 `2026-01-02`（第 1 天，周五）为基准，在 `Zod` 回合结算时自动计算并推进 `scene.date`（`YYYY-MM-DD`），即使跨越多周也不会重复；同步注入回合资料提示词（方便台账直接读取，无需依赖正文时间锚点），并在同楼层状态栏、九号机主页/顶栏与金手指日期选择器中完整显示和联动修改。 |
 | 聊天模型 | 九号机单独配置 OpenAI 兼容地址、密钥和模型，可经酒馆后端转发。所选酒馆预设的已启用提示词会加入请求。 |
@@ -39,7 +41,8 @@
 
 ## 审阅位置
 
-- **v1.9.4（最新）**：`patches/v1.9.4/`（`phone-host.patch`、`phone-ui.patch`、`zod.patch`、`turn.patch`、`baseline.json`）
+- **v2.0（最新）**：`patches/v2.0/`（`zod.patch`、`baseline.json`）
+- **v1.9.4**：`patches/v1.9.4/`（`phone-host.patch`、`phone-ui.patch`、`zod.patch`、`turn.patch`、`baseline.json`）
 - **v1.9.3**：`patches/v1.9.3/`（`phone-host.patch`、`phone-ui.patch`、`zod.patch`、`turn.patch`、`status-ui.patch`、`baseline.json`）
 - **v1.8.7**：`patches/v1.8.7/`（同上结构）
 - **v1.6.4**：[手机宿主](patches/phone-host.patch)、[手机页面](patches/phone-ui.patch)、[MVU Zod](patches/zod.patch)、[回合脚本](patches/turn.patch)、[状态栏刷新补丁](patches/status-ui.patch)与[世界书改动](docs/worldbook.md)
@@ -63,7 +66,7 @@ node scripts/apply.mjs original-card.json preview
 node scripts/apply.mjs original-card.json preview --world original-world.json
 ```
 
-输出为新的 JSON 角色卡。工具校验原版三个脚本和状态栏规则的摘要，再应用补丁。`v1.8.7` / `v1.9.3` 可直接按 `patches/v1.8.7/` 或 `patches/v1.9.3/` 对应补丁审阅并合并。
+输出为新的 JSON 角色卡。工具校验原版三个脚本和状态栏规则的摘要，再应用补丁。`v1.8.7` / `v1.9.3` / `v1.9.4` / `v2.0` 可直接按 `patches/<版本>/` 对应补丁审阅并合并。
 
 仓库的六类生图任务使用同一用途和输出协议的兼容模板。通过 `--task-prompts own-templates.json` 可传入自有模板，结构见[模板样例](integrations/task-prompts.json)。
 
@@ -71,6 +74,7 @@ node scripts/apply.mjs original-card.json preview --world original-world.json
 
 ## 验证
 
+- `v2.0` 补丁脚本（`MVU`、`Zod`、`回合资料`、`九号随身机`）已全部通过 `node --check` 语法与 PNG CRC32 校验，确认 `sexual_history` 默认结构初始化及熟人重逢非空合并保护正常。
 - `v1.9.4` 补丁脚本（`zod.js`、`turn.js`、`phone.js` 及 `phoneHtml` 内嵌 `<script>`）已全部通过 `node --check` 语法与 `\u003c/script` 闭合转义校验，确认 `unregister-property` 联动撤回、防连点与钱包撤回后背景地图刷新均正常闭环。
 - `v1.9.3` 移植脚本（`zod.js`、`turn.js`、`phone.js` 及内嵌 HTML/JSON 块）与 `scene.date` 跨周日期计算已通过 Node.js 语法与断言测试。
 - `jinhe-phone-settings-sync` 已通过本机/远程 API 分档隔离、共享同步、悬浮球坐标排除与 `iframe` `SillyTavern` 注入单元测试。

@@ -1,0 +1,25 @@
+{
+  "version": "v2.0",
+  "scripts": {
+    "mvu.js": {
+      "name": "金河县 · MVU",
+      "sha256": "7c7798e81d75c7688407d27f926b05f8832bd97ca49828807edd4e48085306db",
+      "bytes": 228
+    },
+    "zod.js": {
+      "name": "金河县 · Zod",
+      "sha256": "9f86401257b79c4a68c3fe3b50331b1f18839ed6970144a99241723e344d9dff",
+      "bytes": 369411
+    },
+    "turn.js": {
+      "name": "金河县 · 回合资料",
+      "sha256": "fc41fd5df4eeb1e621e9cdb2cdee8747c42e210a2a811eaf10916824647e6179",
+      "bytes": 205353
+    },
+    "phone.js": {
+      "name": "金河县 · 九号随身机",
+      "sha256": "dad839cb2b2d9c50cdea9f10285eca5533bfc09a018fb423094dccdd088f77db",
+      "bytes": 1317479
+    }
+  }
+}
