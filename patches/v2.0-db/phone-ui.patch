@@ -1,0 +1,93 @@
+--- a/phone-ui.html
++++ b/phone-ui.html
+@@ -5048,17 +5048,20 @@
+       forward==='relay'?'用下面填的地址、密钥和模型，但请求仍交给酒馆后端发出。浏览器不直连远端，可绕开跨域；按 OpenAI 兼容协议代发。':
+       '用下面填的地址和密钥，由浏览器直接连。需要该接口允许网页跨域。'}</p>`,
+   ];
+-  if (forward === 'host') {
+-    rows.push(`<label>预设参数<select name="presetMode">${Object.entries({follow:'沿用酒馆当前预设',pick:'选一套酒馆预设',manual:'用手填参数'})
+-      .map(([id,label])=>option(id,label,mode)).join('')}</select></label>`);
+-    if (mode === 'pick') {
+-      rows.push(presets.length
+-        ? `<label>酒馆预设<select name="presetName">${option('','选择一套预设',config.presetName||'')}${presets.map(name=>option(name,name,config.presetName||'')).join('')}</select></label>`
+-        : `<div class="buttons">${btn('读取酒馆预设列表','forward-presets')}</div><p class="hint">还没读到预设列表。${esc(hostPresetCache.error||'')}</p>`);
+-    }
+-    rows.push(`<p class="hint">连接状态：${status.ok?esc('可用 · '+status.source+' · '+status.model+
+-      (status.preset_name?' · 预设 '+status.preset_name:'')):esc(status.reason||'不可用')}</p>`);
+-    rows.push(`<div class="buttons">${btn('刷新连接状态','forward-refresh')}</div>`);
++  {
++    rows.push(`<label>酒馆预设<select name="presetMode">${Object.entries({follow:'沿用酒馆当前预设',pick:'选一套酒馆预设',manual:'用手填参数'})
++      .map(([id,label])=>option(id,label,mode)).join('')}</select></label>`);
++    if (mode === 'pick') {
++      rows.push(presets.length
++        ? `<label>选择预设<select name="presetName">${option('','选择一套预设',config.presetName||'')}${presets.map(name=>option(name,name,config.presetName||'')).join('')}</select></label>`
++        : `<div class="buttons">${btn('读取酒馆预设列表','forward-presets')}</div><p class="hint">还没读到预设列表。${esc(hostPresetCache.error||'')}</p>`);
++    }
++    rows.push('<p class="hint">选一套预设后，手机请求会带上其中已启用的提示词。剧情记忆来源可单独选择。</p>');
++    if (forward === 'host') {
++      rows.push(`<p class="hint">连接状态：${status.ok?esc('可用 · '+status.source+' · '+status.model+
++        (status.preset_name?' · 预设 '+status.preset_name:'')):esc(status.reason||'不可用')}</p>`);
++      rows.push(`<div class="buttons">${btn('刷新连接状态','forward-refresh')}</div>`);
++    }
+   }
+   if (forward === 'relay') {
+     rows.push(check('沿用酒馆预设的采样参数','relayPreset',config.relayPreset===true));
+@@ -6563,7 +6566,10 @@
+     } else if (action==='chat') {
+       // 按当前转发方式测：酒馆主模型 / 后端转发 / 手机自填代发 / 自填接口，四条路都要真跑一次。
+       const route = config.forward || 'tavern';
+-      if (route === 'self') {
++      if (jinheBridge && config.presetMode==='pick') {
++        const reply=await jinheBridge.generate('只用一句简短的话回答。',[{role:'user',content:'你好，这是一条连接测试。'}],config);
++        apiStatus(kind,'连接成功 · 已使用预设 '+config.presetName+'\n'+String(reply).slice(0,180),form);
++      } else if (route === 'self') {
+         const reply=await requestChat(config,'只用一句简短的话回答。',[{role:'user',content:'你好，这是一条连接测试。'}]);
+         apiStatus(kind,`自填接口连接成功 · ${Math.round(performance.now()-started)} ms\n${reply.slice(0,180)}`,form);
+       } else if (route === 'relay') {
+@@ -10016,7 +10022,45 @@
+     const focused=document.activeElement?.closest('form');
+     if(state===current&&!focused&&!$('modal').open) render();else osSyncIsland();
+   };
+-  window.openJinheConversation=id=>{osSetLock(false);openPage(isFriend(id)?'chat':'profile',id);};
++  function jinheApplySeseLines(nine, additions) {
++  const chats = nine.chats ||= {};
++  const changed = [];
++  for (const {id, lines, times=[]} of additions) {
++    const existing = chats[id] || [];
++    const ids = new Set(existing.map(line => line.id));
++    const appended = lines.filter(line => !ids.has(line.id));
++    const byId = new Map(times.map(item => [item.id,item.storyTime]));
++    let updated = false;
++    const retained = existing.map(line => {
++      const key = line.id || JSON.stringify([line.role,line.at,line.text?.slice(0,160)]);
++      const storyTime = byId.get(key);
++      if (!storyTime || line.storyTime === storyTime) return line;
++      updated = true;
++      return {...line,storyTime};
++    });
++    if (!updated && !appended.length) continue;
++    changed.push([id,chats[id]]);
++    chats[id] = appended.length ? retained.concat(appended).sort((a,b)=>(a.at||0)-(b.at||0)) : retained;
++  }
++  return changed;
++}
++window.importJinheSeseLines=async additions=>{
++  const archiveState=archive[0];
++  if (!archiveState) return false;
++  const changed=jinheApplySeseLines(archiveState,additions);
++  if (!changed.length) return true;
++  if (!await save()) {
++    for (const [id,lines] of changed) {
++      if (lines) archiveState.chats[id]=lines;
++      else delete archiveState.chats[id];
++    }
++    return false;
++  }
++  const focused=document.activeElement;
++  if (['contacts','chat'].includes(section)&&!$('modal').open&&!focused?.closest('form')) render();
++  return true;
++};
++window.openJinheConversation=id=>{osSetLock(false);openPage(isFriend(id)?'chat':'profile',id);};
+   if(osIsHosted())jinheBridge.setChatConfig?.({...settings.chat});
+   if (osIsHosted()) jinheBridge.takeInbox?.().then(window.receiveJinheInbox).catch(error=>notify(error.message));
+   window.addEventListener('pagehide',()=>{osAlive=false;clearInterval(osLiveTimer);clearTimeout(osBannerTimer);},{once:true});

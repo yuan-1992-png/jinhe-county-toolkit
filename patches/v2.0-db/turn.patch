@@ -1,0 +1,28 @@
+--- a/turn.js
++++ b/turn.js
+@@ -1320,6 +1320,25 @@
+   const plotPlan = plotState === stat ? plan : prepareCountyTurn({ ...request, stat: plotState });
+   const playerForPrompt = countyPlayerForPrompt(plotState, plotPlan.openingChoice);
+   const lore = new Map(own.map(({ comment, content }) => [comment, content]));
++  if (plotPlan.selectedPresets?.size && typeof getWorldbook === 'function') {
++    const needNames = [];
++    for (const id of plotPlan.selectedPresets) {
++      const pName = presetPeople[id]?.name;
++      if (!pName) continue;
++      if (!lore.get('金河县·人物档案·SFW·' + pName)) needNames.push('金河县·人物档案·SFW·' + pName);
++      if (plotPlan.turnIntimate && !lore.get('金河县·人物档案·NSFW·' + pName)) needNames.push('金河县·人物档案·NSFW·' + pName);
++    }
++    if (needNames.length) {
++      try {
++        const targetSet = new Set(needNames);
++        for (const { name, content } of await getWorldbook(world)) {
++          if (targetSet.has(name) && content) lore.set(name, content);
++        }
++      } catch (error) {
++        console.warn('金河回合资料读取人物档案失败', error);
++      }
++    }
++  }
+   if (story && !story.disable) {
+     story.content = renderCountyTurn({
+       text, stat: plotState, plan: plotPlan, dialogueLanguage, playerForPrompt,
