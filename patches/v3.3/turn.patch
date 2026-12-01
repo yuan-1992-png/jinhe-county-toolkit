@@ -1,0 +1,22 @@
+--- a/turn.js
++++ b/turn.js
+@@ -1320,12 +1320,13 @@
+   const plotPlan = plotState === stat ? plan : prepareCountyTurn({ ...request, stat: plotState });
+   const playerForPrompt = countyPlayerForPrompt(plotState, plotPlan.openingChoice);
+   const lore = new Map(own.map(({ comment, content }) => [comment, content]));
+-  const missingPresetLore = plotPlan.selectedPresets.some(id => {
+-    const name = presetPeople[id]?.name;
+-    return name && (!lore.get('金河县·人物档案·SFW·' + name) || (plotPlan.turnIntimate && !lore.get('金河县·人物档案·NSFW·' + name)));
+-  });
+-  if (missingPresetLore && typeof getWorldbook === 'function') {
+-    const targetNames = new Set(plotPlan.selectedPresets.flatMap(id => {
++  const selectedPresetList = [...(plotPlan.selectedPresets || [])];
++  const missingPresetLore = selectedPresetList.some(id => {
++    const name = presetPeople[id]?.name;
++    return name && (!lore.get('金河县·人物档案·SFW·' + name) || (plotPlan.turnIntimate && !lore.get('金河县·人物档案·NSFW·' + name)));
++  });
++  if (missingPresetLore && typeof getWorldbook === 'function') {
++    const targetNames = new Set(selectedPresetList.flatMap(id => {
+       const name = presetPeople[id]?.name;
+       return name ? ['金河县·人物档案·SFW·' + name, '金河县·人物档案·NSFW·' + name] : [];
+     }));
