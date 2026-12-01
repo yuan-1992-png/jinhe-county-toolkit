@@ -1,6 +1,108 @@
 --- a/status-ui.html
 +++ b/status-ui.html
-@@ -288,6 +288,8 @@
+@@ -68,7 +68,100 @@
+       --neon-cyan: #38bdf8;
+       --neon-gold: #facc15;
+     }
+-
++    .csg-hud[data-theme="glass3d"] {
++      --bg-shell: linear-gradient(155deg, rgba(22, 34, 52, 0.56) 0%, rgba(12, 18, 30, 0.66) 55%, rgba(18, 28, 44, 0.60) 100%);
++      --bg-bezel: rgba(255, 255, 255, 0.14);
++      --bg-card: linear-gradient(155deg, rgba(255, 255, 255, 0.11), rgba(255, 255, 255, 0.04));
++      --bg-inset: rgba(8, 14, 24, 0.42);
++      --neon-pink: #38bdf8;
++      --neon-purple: #a78bfa;
++      --neon-cyan: #7dd3fc;
++      --neon-gold: #fde68a;
++      --neon-lime: #4ade80;
++      --text-main: #f5f9ff;
++      --text-sub: #d6e4f5;
++      --text-muted: #94aac4;
++      backdrop-filter: blur(22px) saturate(180%);
++      -webkit-backdrop-filter: blur(22px) saturate(180%);
++      border-color: rgba(255, 255, 255, 0.26);
++      box-shadow:
++        0 18px 42px rgba(0, 0, 0, 0.48),
++        inset 0 1px 1px rgba(255, 255, 255, 0.35),
++        inset 0 -1px 6px rgba(125, 211, 252, 0.12),
++        0 0 22px rgba(56, 189, 248, 0.16);
++    }
++    .csg-hud[data-theme="glass3d"] .csg-hero-bar {
++      background:
++        radial-gradient(ellipse at 50% 0%, rgba(56, 189, 248, 0.22), transparent 70%),
++        linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02));
++    }
++    .csg-hud[data-theme="glass3d"] .csg-switchers { background: rgba(14, 22, 36, 0.42); }
++    .csg-hud[data-theme="glass3d"] .csg-drawer { background: rgba(12, 20, 34, 0.72); }
++    .csg-hud[data-theme="glass3d"] .csg-map-controls select option,
++    .csg-hud[data-theme="glass3d"] .csg-map-controls select optgroup { background-color: #132033; color: #f5f9ff; }
++
++    .csg-hud[data-theme="obsidian"] {
++      --bg-shell: linear-gradient(160deg, #16171c 0%, #0b0c10 55%, #121318 100%);
++      --bg-bezel: #22242c;
++      --bg-card: linear-gradient(155deg, rgba(30, 32, 39, 0.94), rgba(16, 17, 22, 0.98));
++      --bg-inset: rgba(8, 9, 12, 0.82);
++      --neon-pink: #e6c280;
++      --neon-purple: #9ca3af;
++      --neon-cyan: #d1d5db;
++      --neon-gold: #f3d299;
++      --neon-lime: #6ee7b7;
++      --text-main: #f3f4f6;
++      --text-sub: #d1d5db;
++      --text-muted: #8b92a1;
++      --glow-intensity: 0.15;
++      border-color: rgba(255, 255, 255, 0.14);
++      box-shadow:
++        0 18px 42px rgba(0, 0, 0, 0.82),
++        0 6px 0 rgba(8, 9, 12, 0.95),
++        inset 0 1px 1px rgba(255, 255, 255, 0.16),
++        inset 0 -3px 8px rgba(0, 0, 0, 0.65);
++    }
++    .csg-hud[data-theme="obsidian"] .csg-hero-bar {
++      background:
++        radial-gradient(ellipse at 50% 0%, rgba(230, 194, 128, 0.13), transparent 70%),
++        linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(0, 0, 0, 0.24));
++    }
++    .csg-hud[data-theme="obsidian"] .csg-switchers { background: rgba(12, 13, 17, 0.78); }
++    .csg-hud[data-theme="obsidian"] .csg-drawer { background: rgba(14, 15, 20, 0.94); }
++    .csg-hud[data-theme="obsidian"] .csg-map-controls select option,
++    .csg-hud[data-theme="obsidian"] .csg-map-controls select optgroup { background-color: #16171c; color: #f3f4f6; }
++
++    .csg-hud[data-theme="sunset3d"] {
++      --bg-shell: linear-gradient(160deg, #24130f 0%, #110806 55%, #1d0e0b 100%);
++      --bg-bezel: #361b15;
++      --bg-card: linear-gradient(155deg, rgba(48, 24, 19, 0.9), rgba(22, 11, 9, 0.95));
++      --bg-inset: rgba(14, 6, 5, 0.75);
++      --neon-pink: #fb923c;
++      --neon-purple: #f43f5e;
++      --neon-cyan: #fdba74;
++      --neon-gold: #fde047;
++      --neon-lime: #86efac;
++      --text-main: #fff7ed;
++      --text-sub: #f5d8c4;
++      --text-muted: #b58d79;
++      border-color: rgba(251, 146, 60, 0.24);
++      box-shadow:
++        0 18px 42px rgba(0, 0, 0, 0.78),
++        0 6px 0 rgba(16, 7, 5, 0.95),
++        inset 0 2px 1px rgba(255, 224, 196, 0.18),
++        inset 0 -3px 8px rgba(0, 0, 0, 0.65),
++        0 0 22px rgba(251, 146, 60, 0.18);
++    }
++    .csg-hud[data-theme="sunset3d"] .csg-hero-bar {
++      background:
++        radial-gradient(ellipse at 50% 0%, rgba(251, 146, 60, 0.22), transparent 70%),
++        linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(0, 0, 0, 0.22));
++    }
++    .csg-hud[data-theme="sunset3d"] .csg-switchers { background: rgba(18, 9, 7, 0.74); }
++    .csg-hud[data-theme="sunset3d"] .csg-drawer { background: rgba(20, 10, 8, 0.92); }
++    .csg-hud[data-theme="sunset3d"] .csg-map-controls select option,
++    .csg-hud[data-theme="sunset3d"] .csg-map-controls select optgroup { background-color: #21110d; color: #fff7ed; }
++
+     /* ── 3D 掌机/展示柜外壳 ─────────────────────────────── */
+     .csg-hud {
+       --csg-hud-width: 780px;
+@@ -288,6 +381,8 @@
        background: rgba(255,255,255,0.08); color: var(--text-main); border: 1px solid rgba(255,255,255,0.16);
        border-radius: 8px; padding: 5px 9px; font-size: 12px; font-family: inherit;
      }
@@ -9,7 +111,7 @@
      .csg-map-controls button:not(:disabled) { border-color: var(--neon-cyan); color: var(--neon-cyan); cursor: pointer; }
      .csg-map-controls button:disabled { opacity: 0.45; }
      #csg-map-area, #csg-map-feedback { margin-top: 6px; font-size: 11.5px; color: var(--text-muted); }
-@@ -335,6 +337,7 @@
+@@ -335,6 +430,7 @@
      /* ── 主体：3D 全息橱窗角色区 ─────────────────────────── */
      #csg-active { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 11px; }
      #csg-active[hidden] { display: none; }
@@ -17,15 +119,28 @@
  
      .csg-cast-pills { display: flex; gap: 7px; flex-wrap: wrap; }
      .csg-cast-pills[hidden] { display: none; }
-@@ -776,6 +779,7 @@
+@@ -776,11 +872,15 @@
        <button type="button" class="csg-switch" id="csg-dialect-btn" aria-expanded="false" aria-controls="csg-drawer-dialects">🏮 方言图鉴 (<span data-bind="dialect_count">0</span>/7)</button>
        <button type="button" class="csg-switch" id="csg-roster-btn" aria-expanded="false" aria-controls="csg-drawer-roster">📱 后宫名册 (<span data-bind="roster_count">0</span> 人)</button>
        <button type="button" class="csg-switch" id="csg-size-btn" aria-expanded="false" aria-controls="csg-drawer-size">📐 尺寸</button>
+-      <div class="csg-theme-bar" role="group" aria-label="3D主题切换">
+-        <button type="button" class="csg-theme-dot" data-theme-pick="lust3d" aria-pressed="true"><span class="sw" style="background:linear-gradient(135deg,#ff1e7a,#d946ef)"></span>3D魅惑灯箱</button>
+-        <button type="button" class="csg-theme-dot" data-theme-pick="velvet3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#e11d48,#f5d08a)"></span>黑金丝绒舱</button>
+-        <button type="button" class="csg-theme-dot" data-theme-pick="acrylic3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#22d3ee,#ff2e88)"></span>透明赛博壳</button>
+-        <button type="button" class="csg-theme-dot" data-theme-pick="y2k3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#f472b6,#38bdf8)"></span>千禧粉紫机</button>
 +      <button type="button" class="csg-switch" id="csg-girls-btn" aria-expanded="false" aria-controls="csg-active">🔽 折叠角色</button>
-       <div class="csg-theme-bar" role="group" aria-label="3D主题切换">
-         <button type="button" class="csg-theme-dot" data-theme-pick="lust3d" aria-pressed="true"><span class="sw" style="background:linear-gradient(135deg,#ff1e7a,#d946ef)"></span>3D魅惑灯箱</button>
-         <button type="button" class="csg-theme-dot" data-theme-pick="velvet3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#e11d48,#f5d08a)"></span>黑金丝绒舱</button>
-@@ -1570,6 +1574,25 @@
++      <div class="csg-theme-bar" role="group" aria-label="3D主题切换">
++        <button type="button" class="csg-theme-dot" data-theme-pick="lust3d" aria-pressed="true"><span class="sw" style="background:linear-gradient(135deg,#ff1e7a,#d946ef)"></span>3D魅惑灯箱</button>
++        <button type="button" class="csg-theme-dot" data-theme-pick="velvet3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#e11d48,#f5d08a)"></span>黑金丝绒舱</button>
++        <button type="button" class="csg-theme-dot" data-theme-pick="acrylic3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#22d3ee,#ff2e88)"></span>透明赛博壳</button>
++        <button type="button" class="csg-theme-dot" data-theme-pick="y2k3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#f472b6,#38bdf8)"></span>千禧粉紫机</button>
++        <button type="button" class="csg-theme-dot" data-theme-pick="glass3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#38bdf8,#a78bfa)"></span>灵动玻璃</button>
++        <button type="button" class="csg-theme-dot" data-theme-pick="obsidian" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#2a2d36,#e6c280)"></span>极简曜石</button>
++        <button type="button" class="csg-theme-dot" data-theme-pick="sunset3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#fb923c,#f43f5e)"></span>落日微醺</button>
+       </div>
+     </div>
+ 
+@@ -1570,6 +1670,25 @@
          });
        }
  
@@ -51,3 +166,12 @@
        // 三视图：页签切换或全展开对照，玩家的选择按浏览器记住。
        let tabMode = foldStore?.getItem('jinhe-hud-tabmode') || 'tabs';
        let activeTab = foldStore?.getItem('jinhe-hud-tab') || 'profile';
+@@ -2487,7 +2606,7 @@
+       const THEME_KEY = 'jinhe-hud-theme-v2';
+       const themeButtons = [...rootEl.querySelectorAll('[data-theme-pick]')];
+       let currentTheme = foldStore?.getItem(THEME_KEY) || 'lust3d';
+-      if (!['lust3d', 'velvet3d', 'acrylic3d', 'y2k3d'].includes(currentTheme)) currentTheme = 'lust3d';
++      if (!['lust3d', 'velvet3d', 'acrylic3d', 'y2k3d', 'glass3d', 'obsidian', 'sunset3d'].includes(currentTheme)) currentTheme = 'lust3d';
+       function applyTheme() {
+         rootEl.dataset.theme = currentTheme;
+         for (const btn of themeButtons) btn.setAttribute('aria-pressed', String(btn.dataset.themePick === currentTheme));
