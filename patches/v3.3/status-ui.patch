@@ -1,0 +1,44 @@
+--- a/status-ui.html
++++ b/status-ui.html
+@@ -335,6 +335,7 @@
+     /* ── 主体：3D 全息橱窗角色区 ─────────────────────────── */
+     #csg-active { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 11px; }
+     #csg-active[hidden] { display: none; }
++    #csg-active.is-collapsed { display: none; }
+ 
+     .csg-cast-pills { display: flex; gap: 7px; flex-wrap: wrap; }
+     .csg-cast-pills[hidden] { display: none; }
+@@ -776,6 +777,7 @@
+       <button type="button" class="csg-switch" id="csg-dialect-btn" aria-expanded="false" aria-controls="csg-drawer-dialects">🏮 方言图鉴 (<span data-bind="dialect_count">0</span>/7)</button>
+       <button type="button" class="csg-switch" id="csg-roster-btn" aria-expanded="false" aria-controls="csg-drawer-roster">📱 后宫名册 (<span data-bind="roster_count">0</span> 人)</button>
+       <button type="button" class="csg-switch" id="csg-size-btn" aria-expanded="false" aria-controls="csg-drawer-size">📐 尺寸</button>
++      <button type="button" class="csg-switch" id="csg-girls-btn" aria-expanded="false" aria-controls="csg-active">🔽 折叠角色</button>
+       <div class="csg-theme-bar" role="group" aria-label="3D主题切换">
+         <button type="button" class="csg-theme-dot" data-theme-pick="lust3d" aria-pressed="true"><span class="sw" style="background:linear-gradient(135deg,#ff1e7a,#d946ef)"></span>3D魅惑灯箱</button>
+         <button type="button" class="csg-theme-dot" data-theme-pick="velvet3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#e11d48,#f5d08a)"></span>黑金丝绒舱</button>
+@@ -1570,6 +1572,25 @@
+         });
+       }
+ 
++      // 折叠/展开下方角色面板，按浏览器记住状态。
++      const girlsPanel = document.getElementById('csg-active');
++      const girlsToggleBtn = document.getElementById('csg-girls-btn');
++      function applyGirlsCollapsed(collapsed) {
++        if (girlsPanel) girlsPanel.classList.toggle('is-collapsed', collapsed);
++        if (girlsToggleBtn) {
++          girlsToggleBtn.setAttribute('aria-expanded', collapsed ? 'true' : 'false');
++          girlsToggleBtn.textContent = collapsed ? '▶️ 展开角色' : '🔽 折叠角色';
++        }
++        try { foldStore?.setItem('jinhe-hud-girls-collapsed', collapsed ? '1' : '0'); } catch {}
++      }
++      applyGirlsCollapsed(foldStore?.getItem('jinhe-hud-girls-collapsed') === '1');
++      if (girlsToggleBtn) {
++        girlsToggleBtn.addEventListener('click', () => {
++          const collapsed = !girlsPanel?.classList.contains('is-collapsed');
++          applyGirlsCollapsed(collapsed);
++        });
++      }
++
+       // 三视图：页签切换或全展开对照，玩家的选择按浏览器记住。
+       let tabMode = foldStore?.getItem('jinhe-hud-tabmode') || 'tabs';
+       let activeTab = foldStore?.getItem('jinhe-hud-tab') || 'profile';
