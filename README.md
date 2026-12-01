@@ -6,7 +6,7 @@
 
 | 版本 | 补丁目录 | 说明 |
 | --- | --- | --- |
-| **v3.3（最新）** | [patches/v3.3/](patches/v3.3/) | 适配官方 **`v3.3`**（官方已内置应用商城 SDK v3、`县城生态引擎`、`[mvu_plot]` 深度 1 前缀缓存、状态栏 2 楼瘦身、人物删除、`sexual_history` 四分类及 `回合资料` 30s 世界书缓存读取）：① 移植适配新版 `phoneStorage` / `IndexedDB` 异步接口的瑟瑟小手机 & 九号机双向互通；② 恢复所有转发模式下可见通用「酒馆预设」下拉框及 `presetMode === 'pick'` 测试分支；③ 状态栏增强：工具栏新增「🔽 折叠角色 / ▶️ 展开角色」按钮、修复 Windows 下地图 `<select>` 白底白字并新增「灵动玻璃 / 极简曜石 / 落日微醺」3 套主题（`status-ui.patch`）；④ 修复官方 `回合资料` 中 `plotPlan.selectedPresets`（`Set`）直接调用 `.some()`/`.flatMap()` 导致的 `TypeError` 崩溃（`turn.patch`），附 `baseline.json` 校验摘要 |
+| **v3.3（最新）** | [patches/v3.3/](patches/v3.3/) | 适配官方 **`v3.3`**（官方已内置应用商城 SDK v3、`县城生态引擎`、`[mvu_plot]` 深度 1 前缀缓存、状态栏 2 楼瘦身、人物删除、`sexual_history` 四分类及 `回合资料` 30s 世界书缓存读取）：① 移植适配新版 `phoneStorage` / `IndexedDB` 异步接口的瑟瑟小手机 & 九号机双向互通；② 恢复所有转发模式下可见通用「酒馆预设」下拉框及 `presetMode === 'pick'` 测试分支；③ 状态栏增强：工具栏新增「🔽 折叠角色 / ▶️ 展开角色」按钮、修复地图 `<select>` 对比度并新增「灵动玻璃（浅色 iOS 风）/ 夜幕玻璃 / 极简曜石」3 套全组件适配主题（`status-ui.patch`）；④ 修复官方 `回合资料` 中 `plotPlan.selectedPresets`（`Set`）直接调用 `.some()`/`.flatMap()` 导致的 `TypeError` 崩溃（`turn.patch`），附 `baseline.json` 校验摘要 |
 | **v2.0-db** | [patches/v2.0-db/](patches/v2.0-db/) | 适配官方**九号机内置数据库版（`jinhe-phone-storage-v1` IndexedDB）**（官方已自带 `sexual_history` 修复）：① 将瑟瑟小手机 & 九号机双向互通重构适配为异步 `phoneStorage` / `IndexedDB` 接口与缓存变更通知；② 恢复所有转发模式下可见通用「酒馆预设」下拉框及 `presetMode === 'pick'` 测试分支；③ 为 `回合资料` 补充按需 `getWorldbook` 拉取 `人物档案` 条目，附 `baseline.json` 校验摘要 |
 | **v2.0** | [patches/v2.0/](patches/v2.0/) | 修复 `body_profile.sexual_history`（基础/进阶/极限/情境经历）默认 `.optional()` 缺失导致 MVU `replace` 写入失败一直显示「未记录」的问题，并加固熟人重逢合并时的非空保护，附 `baseline.json` 校验摘要 |
 | **v1.9.4** | [patches/v1.9.4/](patches/v1.9.4/) | 官方已合入 `scene.date` 日期追踪、`\u003c/script` 闭合转义与 `IndexedDB` 照片/主题本地存储；本补丁新增**自建地产删除联动撤回挂牌 + 钱包「撤回」按钮（修复删掉自建地产后钱包仍残留且占用重名的问题）**，并保留无限腰力与绿泡泡互通，附 `baseline.json` 校验摘要 |
@@ -26,7 +26,7 @@
 
 | 模块 | 改动 |
 | --- | --- |
-| `v3.3` 适配要点 | 官方 `v3.3` 已正式内置 `sexual_history` 四分类、`回合资料` `getCachedCountyWorldbook(world)` 缓存、`[mvu_plot]` 深度 1 前缀缓存、`县城生态引擎` 及状态栏 2 楼瘦身（`zod.patch` 不再需要）。本版修复官方 `回合资料` 里 `plotPlan.selectedPresets`（`Set`）直接调 `.some()`/`.flatMap()` 报错的 Bug（`turn.patch`），保留宿主侧 `phoneStorage` 异步互通适配、内嵌页通用「酒馆预设」UI 与测试分支，并在状态栏新增「🔽 折叠角色 / ▶️ 展开角色」开关、深色下拉框修复以及「灵动玻璃 / 极简曜石 / 落日微醺」3 套主题。 |
+| `v3.3` 适配要点 | 官方 `v3.3` 已正式内置 `sexual_history` 四分类、`回合资料` `getCachedCountyWorldbook(world)` 缓存、`[mvu_plot]` 深度 1 前缀缓存、`县城生态引擎` 及状态栏 2 楼瘦身（`zod.patch` 不再需要）。本版修复官方 `回合资料` 里 `plotPlan.selectedPresets`（`Set`）直接调 `.some()`/`.flatMap()` 报错的 Bug（`turn.patch`），保留宿主侧 `phoneStorage` 异步互通适配、内嵌页通用「酒馆预设」UI 与测试分支，并在状态栏新增「🔽 折叠角色 / ▶️ 展开角色」开关、地图下拉框对比度修复以及「灵动玻璃（浅色 iOS 风）/ 夜幕玻璃 / 极简曜石」3 套主题。 |
 | 九号机数据库版适配（`v2.0-db`） | 官方新版将小手机存储从 `localStorage` 全量迁入 `IndexedDB`（`jinhe-phone-storage-v1`）：① 宿主侧瑟瑟小手机互通改用 `phoneStorage.getItem` / `setItem`、切换聊天自动 `preparePhoneStorage` 预加载，并在 `updateCache` 写入时递增 `syncArchiveVersion`；② 内嵌页 `importJinheSeseLines` 适配异步 `await save()`；③ 恢复非 `host` 模式下通用「酒馆预设」下拉框；④ `回合资料` 通过 `getWorldbook` 按需读取预设人物 `SFW`/`NSFW` 档案。 |
 | 分类性经历修复（`v2.0`） | 修复 `BodyProfileSchema.sexual_history`（`basic` / `advanced` / `extreme` / `special`）因 `.optional()` 在新角色出场时不存在，导致 AI 输出 `op: "replace"` 被 MVU 静默丢弃、长期显示「未记录」的问题：① 在 `Zod` 中移除 `.optional()`，默认初始化为空字符串字段；② 熟人重逢合并时仅用非空字符串覆盖旧值，防止空串冲掉已有经历。 |
 | 自建地产删除与挂牌撤回（`v1.9.4`） | 修复地图删除自建地点时未清理 MVU `state.player.custom_property_offers[id]` 导致钱包残留及新建同名报「同名物业已登记」的问题：① `Zod` 新增 `unregister-property` action（仅撤回未买断挂牌，已买断自有物业受保护）；② 宿主层 `savedPhoneActions` 加入 `'unregister-property'` 确保同步落盘；③ 地图 `removeCustomPlace` 删除前自动调用撤回并加防连点保护；④ 钱包「可买断物业」列表为 `custom_*` 挂牌新增「撤回」按钮，支持一键清理历史残留并同步刷新背景地图页。 |
@@ -38,7 +38,7 @@
 | 台账生日（可选） | 限这张卡，AI 填表保留已登记的生日。首次入表时有剧情日期及 MVU 年龄就校准年份，手动编辑仍可用。 |
 | 钱包 | 普通付款即时保存，保存失败后用同一请求重试时防止重复扣款。付款可识别唯一匹配的收款人姓名，拒绝原因显示在钱包。已加微信的好友可收异地私聊红包。 |
 | 腰力 | 九号机显示 `∞`，MVU 存储用固定整数 `100`，正文指令和世界书规则同步调整。 |
-| 楼层状态栏 | `<StatusPlaceHolderImpl/>` 标出状态栏位置，角色脚本挂载面板。状态栏读取当前楼层、当前回答版本的 MVU 变量，变更后自动刷新；`v3.3` 支持一键折叠角色区、深色下拉框及 7 套主题切换（含灵动玻璃/极简曜石/落日微醺）。 |
+| 楼层状态栏 | `<StatusPlaceHolderImpl/>` 标出状态栏位置，角色脚本挂载面板。状态栏读取当前楼层、当前回答版本的 MVU 变量，变更后自动刷新；`v3.3` 支持一键折叠角色区、深浅色下拉框适配及 7 套主题切换（含浅色 iOS 风「灵动玻璃」、「夜幕玻璃」、「极简曜石」）。 |
 | 生图渠道 | 接柏宝绘公开接口，也可独立配置 ComfyUI。按工作流加载节点筛选模型，快速测试使用小图和最多四步。 |
 | 生图用途 | 衣柜和自拍可用各自独立的剑侠 Krea2 工作流。衣柜生成无模特平铺图，自拍和试穿保留人物工作流。 |
 | 任务提示词 | 六类用途覆盖角色立绘、正文插图、衣柜单品、衣柜套装、地图场景和物品总览。可选中文自然语言、英文自然语言或英文标签。 |
@@ -80,7 +80,7 @@ node scripts/apply.mjs original-card.json preview --world original-world.json
 
 ## 验证
 
-- `v3.3` 补丁脚本与正则（`回合资料`、`九号随身机`、`phoneHtml` 内嵌 `<script>`、`同楼层状态栏` 内嵌 `<script>`）已通过 `node --check` 语法校验，确认在保留官方 `县城生态引擎`、深度 1 `[mvu_plot]`、`回合资料` 缓存与状态栏瘦身的基础上，`selectedPresets` `Set` 转换修复、`phoneStorage` 异步互通、通用「酒馆预设」UI、状态栏折叠角色按钮、深色 `<select>` 适配及 3 套新主题均正常闭环。
+- `v3.3` 补丁脚本与正则（`回合资料`、`九号随身机`、`phoneHtml` 内嵌 `<script>`、`同楼层状态栏` 内嵌 `<script>`）已通过 `node --check` 语法校验，确认在保留官方 `县城生态引擎`、深度 1 `[mvu_plot]`、`回合资料` 缓存与状态栏瘦身的基础上，`selectedPresets` `Set` 转换修复、`phoneStorage` 异步互通、通用「酒馆预设」UI、状态栏折叠角色按钮、深浅色 `<select>` 适配及 3 套新主题（灵动玻璃 / 夜幕玻璃 / 极简曜石）均正常闭环。
 - `v2.0-db` 补丁脚本（`回合资料`、`九号随身机` 及 `phoneHtml` 内嵌 `<script>`）已全部通过 `node --check` 语法校验，确认 `phoneStorage` 异步互通、通用酒馆预设 UI 与 `getWorldbook` 人物档案按需加载闭环正常。
 - `v2.0` 补丁脚本（`MVU`、`Zod`、`回合资料`、`九号随身机`）已全部通过 `node --check` 语法与 PNG CRC32 校验，确认 `sexual_history` 默认结构初始化及熟人重逢非空合并保护正常。
 - `v1.9.4` 补丁脚本（`zod.js`、`turn.js`、`phone.js` 及 `phoneHtml` 内嵌 `<script>`）已全部通过 `node --check` 语法与 `\u003c/script` 闭合转义校验，确认 `unregister-property` 联动撤回、防连点与钱包撤回后背景地图刷新均正常闭环。

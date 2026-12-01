@@ -1,6 +1,6 @@
 --- a/status-ui.html
 +++ b/status-ui.html
-@@ -68,7 +68,245 @@
+@@ -68,7 +68,378 @@
        --neon-cyan: #38bdf8;
        --neon-gold: #facc15;
      }
@@ -72,173 +72,306 @@
 +    .csg-hud[data-theme="obsidian"] .csg-map-controls select option,
 +    .csg-hud[data-theme="obsidian"] .csg-map-controls select optgroup { background-color: #16171c; color: #f3f4f6; }
 +
-+    .csg-hud[data-theme="sunset3d"] {
-+      --accent-rgb: 251, 146, 60;
-+      --accent2-rgb: 244, 63, 94;
-+      --bg-shell: linear-gradient(160deg, #24130f 0%, #110806 55%, #1d0e0b 100%);
-+      --bg-bezel: #361b15;
-+      --bg-card: linear-gradient(155deg, rgba(48, 24, 19, 0.9), rgba(22, 11, 9, 0.95));
-+      --bg-inset: rgba(14, 6, 5, 0.75);
-+      --neon-pink: #fb923c;
-+      --neon-purple: #f43f5e;
-+      --neon-cyan: #fdba74;
-+      --neon-gold: #fde047;
-+      --neon-lime: #86efac;
-+      --text-main: #fff7ed;
-+      --text-sub: #f5d8c4;
-+      --text-muted: #b58d79;
-+      border-color: rgba(251, 146, 60, 0.24);
++    /* ── 浅色苹果风灵动玻璃（iosglass） ─────────────────── */
++    .csg-hud[data-theme="iosglass"] {
++      --bg-shell: linear-gradient(160deg, rgba(252, 253, 255, 0.84) 0%, rgba(243, 246, 252, 0.88) 100%);
++      --bg-bezel: rgba(255, 255, 255, 0.92);
++      --bg-card: rgba(255, 255, 255, 0.88);
++      --bg-inset: rgba(241, 245, 249, 0.9);
++      --neon-pink: #007aff;
++      --neon-purple: #5856d6;
++      --neon-cyan: #0284c7;
++      --neon-gold: #b45309;
++      --neon-lime: #059669;
++      --neon-red: #dc2626;
++      --text-main: #0f172a;
++      --text-sub: #334155;
++      --text-muted: #64748b;
++      --glow-intensity: 0;
++      backdrop-filter: blur(24px) saturate(180%);
++      -webkit-backdrop-filter: blur(24px) saturate(180%);
++      border-color: rgba(15, 23, 42, 0.1);
 +      box-shadow:
-+        0 18px 42px rgba(0, 0, 0, 0.78),
-+        0 6px 0 rgba(16, 7, 5, 0.95),
-+        inset 0 2px 1px rgba(255, 224, 196, 0.18),
-+        inset 0 -3px 8px rgba(0, 0, 0, 0.65),
-+        0 0 22px rgba(251, 146, 60, 0.18);
++        0 12px 32px rgba(15, 23, 42, 0.08),
++        0 1px 3px rgba(15, 23, 42, 0.06),
++        inset 0 1px 0 rgba(255, 255, 255, 0.95);
 +    }
-+    .csg-hud[data-theme="sunset3d"] .csg-hero-bar {
-+      background:
-+        radial-gradient(ellipse at 50% 0%, rgba(251, 146, 60, 0.22), transparent 70%),
-+        linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(0, 0, 0, 0.22));
++    .csg-hud[data-theme="iosglass"].is-horny { border-color: rgba(0, 122, 255, 0.5); }
++    .csg-hud[data-theme="iosglass"].is-horny::after {
++      box-shadow: inset 0 0 16px rgba(0, 122, 255, 0.18), 0 0 18px rgba(0, 122, 255, 0.16);
 +    }
-+    .csg-hud[data-theme="sunset3d"] .csg-switchers { background: rgba(18, 9, 7, 0.74); }
-+    .csg-hud[data-theme="sunset3d"] .csg-drawer { background: rgba(20, 10, 8, 0.92); }
-+    .csg-hud[data-theme="sunset3d"] .csg-map-controls select option,
-+    .csg-hud[data-theme="sunset3d"] .csg-map-controls select optgroup { background-color: #21110d; color: #fff7ed; }
++    .csg-hud[data-theme="iosglass"] .csg-hero-bar {
++      background: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(248, 250, 252, 0.55));
++      border-bottom: 1px solid rgba(15, 23, 42, 0.07);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-switchers {
++      background: rgba(248, 250, 252, 0.72);
++      border-bottom: 1px solid rgba(15, 23, 42, 0.07);
++    }
++    .csg-hud[data-theme="iosglass"] .csg-drawer {
++      background: rgba(248, 250, 252, 0.94);
++      border-bottom: 1px solid rgba(15, 23, 42, 0.08);
++    }
++    .csg-hud[data-theme="iosglass"] :is(.csg-signboard, .csg-girl-banner, .csg-voice-box, .csg-contrast-box, .csg-card, .meiki-card, .csg-moment-card, .csg-roster-item) {
++      background: rgba(255, 255, 255, 0.92);
++      border-color: rgba(15, 23, 42, 0.09);
++      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
++    }
++    .csg-hud[data-theme="iosglass"] :is(.csg-anatomy-step, .csg-cyl-item, .csg-cyl-tube, .csg-react-spotlight, .csg-womb-react, .csg-receipt-box, .csg-moment-photo, .csg-quick-bar, .csg-layer-3d, .csg-trophy-pill, .csg-vibe, .csg-track, .csg-womb-track, .csg-womb-fill) {
++      background: rgba(241, 245, 249, 0.92);
++      border-color: rgba(15, 23, 42, 0.08);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.csg-switch, .csg-theme-dot, .csg-cast-pill, .csg-tab, .csg-chip, .csg-item-chip, .csg-quick-btn, .csg-size-chip, .csg-dialect-lamp) {
++      background: rgba(15, 23, 42, 0.05);
++      border-color: rgba(15, 23, 42, 0.1);
++      color: #334155;
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.csg-switch[aria-expanded="true"], .csg-theme-dot[aria-pressed="true"], .csg-tab[aria-selected="true"], .csg-cast-pill.is-selected, .csg-size-chip.is-active, .csg-dialect-lamp.is-active) {
++      background: #007aff;
++      border-color: #007aff;
++      color: #ffffff;
++      box-shadow: 0 2px 8px rgba(0, 122, 255, 0.28);
++    }
++    .csg-hud[data-theme="iosglass"] .csg-cast-pill.is-selected .mini-aff { color: #ffffff; }
++    .csg-hud[data-theme="iosglass"] :is(.csg-loc-name, .csg-girl-name, .csg-voice-text, .csg-layer-val, .csg-cyl-val, .csg-moment-text, .csg-womb-react, .csg-roster-top, .csg-sec-head) {
++      color: #0f172a;
++      text-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.csg-vibe, .csg-eco-rumor, .csg-item-chip, .csg-thread-chip, .csg-moment-photo, .csg-receipt-box, .csg-receipt-line) {
++      color: #334155;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-spot-badge {
++      background: rgba(0, 122, 255, 0.12);
++      color: #0066d6;
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-threads-bar {
++      background: rgba(0, 122, 255, 0.06);
++      border-color: rgba(0, 122, 255, 0.18);
++      color: #0f172a;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-thread-chip {
++      background: rgba(255, 255, 255, 0.9);
++      border-color: rgba(15, 23, 42, 0.1);
++    }
++    .csg-hud[data-theme="iosglass"] .csg-eco-strip {
++      background: rgba(2, 132, 199, 0.06);
++      border-color: rgba(2, 132, 199, 0.18);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.csg-eco-weather, .csg-tag-dialect) {
++      background: rgba(2, 132, 199, 0.11);
++      border-color: rgba(2, 132, 199, 0.25);
++      color: #0369a1;
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.csg-tag-archetype, .csg-xp-chip) {
++      background: rgba(88, 86, 214, 0.1);
++      border-color: rgba(88, 86, 214, 0.24);
++      color: #4f46e5;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-contrast-box .csg-box-kicker { color: #4f46e5; }
++    .csg-hud[data-theme="iosglass"] :is(.csg-body-chip, .csg-state-hint, .csg-moment-priv, .csg-privacy-lamp.is-locked, .csg-chip.lock.is-busy) {
++      background: rgba(0, 122, 255, 0.1);
++      border-color: rgba(0, 122, 255, 0.25);
++      color: #0066d6;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.csg-perk-chip, .csg-dialect-lamp.is-unlocked, .csg-grade-badge) {
++      background: rgba(217, 119, 6, 0.12);
++      border-color: rgba(217, 119, 6, 0.3);
++      color: #b45309;
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-grade-badge[data-grade="极品名器"] {
++      background: linear-gradient(135deg, rgba(0, 122, 255, 0.15), rgba(88, 86, 214, 0.15));
++      border-color: #007aff;
++      color: #0055cc;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-layer-3d.is-secret {
++      background: rgba(0, 122, 255, 0.06);
++      border-color: rgba(0, 122, 255, 0.24);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.csg-layer-3d.is-secret .csg-layer-label, .csg-anatomy-tag, .csg-womb-icon) { color: #007aff; }
++    .csg-hud[data-theme="iosglass"] .csg-risk.danger {
++      background: rgba(220, 38, 38, 0.12);
++      border-color: rgba(220, 38, 38, 0.35);
++      color: #b91c1c;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.fill-pink, .cyl-pink) {
++      background: linear-gradient(180deg, #38bdf8, #007aff);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.fill-purple, .cyl-purple) {
++      background: linear-gradient(180deg, #818cf8, #5856d6);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-womb-capsule {
++      background: #ffffff;
++      border-color: rgba(0, 122, 255, 0.35);
++      box-shadow: 0 2px 8px rgba(0, 122, 255, 0.12);
++    }
++    .csg-hud[data-theme="iosglass"] .csg-womb-liquid { fill: rgba(0, 122, 255, 0.28); }
++    .csg-hud[data-theme="iosglass"] .csg-womb-track > span {
++      background: linear-gradient(90deg, #007aff, #38bdf8);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-aff-ring { filter: drop-shadow(0 0 4px rgba(0, 122, 255, 0.22)); }
++    .csg-hud[data-theme="iosglass"] .csg-map-controls select,
++    .csg-hud[data-theme="iosglass"] .csg-map-controls button {
++      color-scheme: light;
++      background: #ffffff;
++      color: #0f172a;
++      border-color: rgba(15, 23, 42, 0.16);
++    }
++    .csg-hud[data-theme="iosglass"] .csg-map-controls select option,
++    .csg-hud[data-theme="iosglass"] .csg-map-controls select optgroup {
++      background-color: #ffffff;
++      color: #0f172a;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-quick-btn:hover {
++      border-color: #007aff;
++      color: #007aff;
++      background: rgba(0, 122, 255, 0.08);
++    }
 +
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]).is-horny {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]).is-horny {
 +      border-color: rgba(var(--accent-rgb), 0.72);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]).is-horny::after {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]).is-horny::after {
 +      box-shadow: inset 0 0 24px rgba(var(--accent-rgb), 0.36), 0 0 24px rgba(var(--accent-rgb), 0.42);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) :is(.csg-switch[aria-expanded="true"], .csg-theme-dot[aria-pressed="true"], .csg-tab[aria-selected="true"]) {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) :is(.csg-switch[aria-expanded="true"], .csg-theme-dot[aria-pressed="true"], .csg-tab[aria-selected="true"]) {
 +      background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.32), rgba(var(--accent-rgb), 0.16));
 +      border-color: var(--neon-pink);
 +      color: var(--text-main);
 +      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55), 0 0 12px rgba(var(--accent-rgb), 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.26);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-cast-pill.is-selected {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-cast-pill.is-selected {
 +      background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.36), rgba(var(--accent2-rgb), 0.28));
 +      border-color: var(--neon-pink);
 +      box-shadow: 0 3px 0 rgba(0, 0, 0, 0.55), 0 0 12px rgba(var(--accent-rgb), 0.28);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-girl-banner,
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-voice-box,
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-react-spotlight {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-girl-banner,
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-voice-box,
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-react-spotlight {
 +      border-color: rgba(var(--accent-rgb), 0.34);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-contrast-box,
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-womb-react {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-contrast-box,
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-womb-react {
 +      border-color: rgba(var(--accent2-rgb), 0.32);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-girl-name {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-girl-name {
 +      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.7), 0 0 14px rgba(var(--accent-rgb), 0.45);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-aff-ring {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-aff-ring {
 +      filter: drop-shadow(0 0 8px rgba(var(--accent-rgb), 0.38));
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-size-chip.is-active,
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-body-chip {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-size-chip.is-active,
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-body-chip {
 +      background: rgba(var(--accent-rgb), 0.16);
 +      border-color: rgba(var(--accent-rgb), 0.42);
 +      color: var(--text-main);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-xp-chip,
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-tag-archetype {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-xp-chip,
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-tag-archetype {
 +      background: rgba(var(--accent2-rgb), 0.18);
 +      border-color: rgba(var(--accent2-rgb), 0.4);
 +      color: var(--text-main);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-layer-3d.is-secret {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-layer-3d.is-secret {
 +      background: linear-gradient(155deg, rgba(var(--accent-rgb), 0.18), var(--bg-inset));
 +      border-color: rgba(var(--accent-rgb), 0.42);
 +      box-shadow: 0 5px 0 rgba(0, 0, 0, 0.55), 0 0 12px rgba(var(--accent-rgb), 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.2);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-layer-3d.is-secret .csg-layer-label,
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-anatomy-tag {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-layer-3d.is-secret .csg-layer-label,
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-anatomy-tag {
 +      color: var(--neon-pink);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .meiki-card {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .meiki-card {
 +      background: var(--bg-card);
 +      border-color: rgba(var(--accent-rgb), 0.36);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-grade-badge[data-grade="极品名器"] {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-grade-badge[data-grade="极品名器"] {
 +      border-color: var(--neon-pink);
 +      color: var(--text-main);
 +      background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.38), rgba(var(--accent2-rgb), 0.32));
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-cyl-tube {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-cyl-tube {
 +      background: var(--bg-inset);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .fill-pink,
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .cyl-pink {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .fill-pink,
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .cyl-pink {
 +      background: linear-gradient(180deg, var(--neon-cyan), var(--neon-pink));
 +      box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.45);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .fill-purple,
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .cyl-purple {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .fill-purple,
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .cyl-purple {
 +      background: linear-gradient(180deg, var(--neon-pink), var(--neon-purple));
 +      box-shadow: 0 0 12px rgba(var(--accent2-rgb), 0.42);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-womb-fill {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-womb-fill {
 +      background: radial-gradient(circle at 36px 50%, rgba(var(--accent-rgb), 0.16), var(--bg-inset) 62%);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-womb-capsule {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-womb-capsule {
 +      background: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.2), rgba(var(--accent-rgb), 0.14) 45%, var(--bg-inset));
 +      border-color: rgba(var(--accent-rgb), 0.48);
 +      box-shadow: inset 0 4px 10px rgba(255, 255, 255, 0.16), 0 0 14px rgba(var(--accent-rgb), 0.26);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-womb-icon {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-womb-icon {
 +      color: var(--neon-pink);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-womb-track > span {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-womb-track > span {
 +      background: linear-gradient(90deg, var(--neon-pink), var(--text-main));
 +      box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.45);
 +    }
 +
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-signboard {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-signboard {
 +      background: var(--bg-card);
 +      border-color: rgba(var(--accent-rgb), 0.42);
 +      box-shadow: 0 4px 0 rgba(0, 0, 0, 0.65), 0 8px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 14px rgba(var(--accent-rgb), 0.22);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-spot-badge {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-spot-badge {
 +      color: #0b0c10;
 +      background: linear-gradient(135deg, var(--neon-cyan), var(--neon-pink));
 +      box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45), 0 0 10px rgba(var(--accent-rgb), 0.35);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-threads-bar {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-threads-bar {
 +      background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.14), rgba(var(--accent2-rgb), 0.1));
 +      border-color: rgba(var(--accent-rgb), 0.32);
 +      color: var(--text-main);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-thread-chip {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-thread-chip {
 +      background: var(--bg-inset);
 +      border-color: rgba(var(--accent-rgb), 0.3);
 +      color: var(--text-sub);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-eco-strip {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-eco-strip {
 +      background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.1), rgba(var(--accent2-rgb), 0.08));
 +      border-color: rgba(var(--accent-rgb), 0.26);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-eco-weather {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-eco-weather {
 +      background: rgba(var(--accent-rgb), 0.16);
 +      border-color: rgba(var(--accent-rgb), 0.38);
 +      color: var(--text-main);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-item-chip {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-item-chip {
 +      color: var(--text-sub);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-receipt-box,
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-moment-photo,
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-quick-bar {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-receipt-box,
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-moment-photo,
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-quick-bar {
 +      background: var(--bg-inset);
 +      color: var(--text-sub);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) .csg-moment-card {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) .csg-moment-card {
 +      background: var(--bg-card);
 +      border-color: rgba(var(--accent-rgb), 0.32);
 +    }
-+    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"], [data-theme="sunset3d"]) :is(.csg-state-hint, .csg-moment-priv, .csg-privacy-lamp.is-locked) {
++    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]) :is(.csg-state-hint, .csg-moment-priv, .csg-privacy-lamp.is-locked) {
 +      background: rgba(var(--accent-rgb), 0.18);
 +      border-color: rgba(var(--accent-rgb), 0.45);
 +      color: var(--text-main);
@@ -247,7 +380,7 @@
      /* ── 3D 掌机/展示柜外壳 ─────────────────────────────── */
      .csg-hud {
        --csg-hud-width: 780px;
-@@ -288,6 +526,8 @@
+@@ -288,6 +659,8 @@
        background: rgba(255,255,255,0.08); color: var(--text-main); border: 1px solid rgba(255,255,255,0.16);
        border-radius: 8px; padding: 5px 9px; font-size: 12px; font-family: inherit;
      }
@@ -256,7 +389,7 @@
      .csg-map-controls button:not(:disabled) { border-color: var(--neon-cyan); color: var(--neon-cyan); cursor: pointer; }
      .csg-map-controls button:disabled { opacity: 0.45; }
      #csg-map-area, #csg-map-feedback { margin-top: 6px; font-size: 11.5px; color: var(--text-muted); }
-@@ -335,6 +575,7 @@
+@@ -335,6 +708,7 @@
      /* ── 主体：3D 全息橱窗角色区 ─────────────────────────── */
      #csg-active { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 11px; }
      #csg-active[hidden] { display: none; }
@@ -264,7 +397,7 @@
  
      .csg-cast-pills { display: flex; gap: 7px; flex-wrap: wrap; }
      .csg-cast-pills[hidden] { display: none; }
-@@ -776,11 +1017,15 @@
+@@ -776,11 +1150,15 @@
        <button type="button" class="csg-switch" id="csg-dialect-btn" aria-expanded="false" aria-controls="csg-drawer-dialects">🏮 方言图鉴 (<span data-bind="dialect_count">0</span>/7)</button>
        <button type="button" class="csg-switch" id="csg-roster-btn" aria-expanded="false" aria-controls="csg-drawer-roster">📱 后宫名册 (<span data-bind="roster_count">0</span> 人)</button>
        <button type="button" class="csg-switch" id="csg-size-btn" aria-expanded="false" aria-controls="csg-drawer-size">📐 尺寸</button>
@@ -279,13 +412,13 @@
 +        <button type="button" class="csg-theme-dot" data-theme-pick="velvet3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#e11d48,#f5d08a)"></span>黑金丝绒舱</button>
 +        <button type="button" class="csg-theme-dot" data-theme-pick="acrylic3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#22d3ee,#ff2e88)"></span>透明赛博壳</button>
 +        <button type="button" class="csg-theme-dot" data-theme-pick="y2k3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#f472b6,#38bdf8)"></span>千禧粉紫机</button>
-+        <button type="button" class="csg-theme-dot" data-theme-pick="glass3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#38bdf8,#a78bfa)"></span>灵动玻璃</button>
++        <button type="button" class="csg-theme-dot" data-theme-pick="iosglass" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#e2e8f0,#007aff)"></span>灵动玻璃</button>
++        <button type="button" class="csg-theme-dot" data-theme-pick="glass3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#38bdf8,#a78bfa)"></span>夜幕玻璃</button>
 +        <button type="button" class="csg-theme-dot" data-theme-pick="obsidian" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#2a2d36,#e6c280)"></span>极简曜石</button>
-+        <button type="button" class="csg-theme-dot" data-theme-pick="sunset3d" aria-pressed="false"><span class="sw" style="background:linear-gradient(135deg,#fb923c,#f43f5e)"></span>落日微醺</button>
        </div>
      </div>
  
-@@ -1570,6 +1815,25 @@
+@@ -1570,6 +1948,25 @@
          });
        }
  
@@ -311,12 +444,13 @@
        // 三视图：页签切换或全展开对照，玩家的选择按浏览器记住。
        let tabMode = foldStore?.getItem('jinhe-hud-tabmode') || 'tabs';
        let activeTab = foldStore?.getItem('jinhe-hud-tab') || 'profile';
-@@ -2487,7 +2751,7 @@
+@@ -2487,7 +2884,8 @@
        const THEME_KEY = 'jinhe-hud-theme-v2';
        const themeButtons = [...rootEl.querySelectorAll('[data-theme-pick]')];
        let currentTheme = foldStore?.getItem(THEME_KEY) || 'lust3d';
 -      if (!['lust3d', 'velvet3d', 'acrylic3d', 'y2k3d'].includes(currentTheme)) currentTheme = 'lust3d';
-+      if (!['lust3d', 'velvet3d', 'acrylic3d', 'y2k3d', 'glass3d', 'obsidian', 'sunset3d'].includes(currentTheme)) currentTheme = 'lust3d';
++      if (currentTheme === 'sunset3d') currentTheme = 'iosglass';
++      if (!['lust3d', 'velvet3d', 'acrylic3d', 'y2k3d', 'iosglass', 'glass3d', 'obsidian'].includes(currentTheme)) currentTheme = 'lust3d';
        function applyTheme() {
          rootEl.dataset.theme = currentTheme;
          for (const btn of themeButtons) btn.setAttribute('aria-pressed', String(btn.dataset.themePick === currentTheme));
