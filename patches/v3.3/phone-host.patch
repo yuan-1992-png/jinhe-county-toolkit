@@ -1,0 +1,245 @@
+--- a/phone-host.js
++++ b/phone-host.js
+@@ -79,6 +79,7 @@
+   function updateCache(key, value) {
+     if (value === null) cache.delete(key);
+     else cache.set(key, value);
++    if (typeof syncKey === 'string' && key === syncKey) syncArchiveVersion++;
+   }
+ 
+   async function hydrate(scope, legacy, character) {
+@@ -250,6 +251,216 @@
+   if(scope)await flushPhoneLetters(scope);
+ }
+ 
++const jinheSesePrefix = 'jinhe_sese_';
++const jinheNinePrefix = 'jinhe_nine_';
++const jinheSharedName = name => typeof name === 'string'
++  ? name.normalize('NFKC').replace(/\s+/g,'').toLowerCase() : '';
++let jinheSeseBusy = false;
++let syncKey = '', syncArchiveVersion = 0, lastSync = null, syncedScopeKey = '';
++function contactInputs(state) {
++  const entries = group => Object.entries(group || {}).map(([id,p])=>
++    [id,p?.name,p?.snapshot?.name,p?.present,p?.wechat_unlocked]);
++  return JSON.stringify([entries(state?.collection?.roster),entries(state?.active_girls)]);
++}
++let jinheSeseTimer = null;
++let jinheSesePendingFriends = null;
++let jinheSeseLastError = '';
++
++function jinheSesePlan(data,nine,sese,prior,fullHistory=true) {
++  const byName = new Map();
++  const chats = new Map();
++  const nineFriends = new Set(data.friends);
++  const seseFriends = new Set(sese.friends.map(jinheSharedName));
++  for (const id of new Set([...data.knownIds,...data.presentIds])) {
++    const name = data.people[id]?.name?.trim();
++    const key = jinheSharedName(name);
++    if (!key || name.length > 60) continue;
++    const overlap = byName.has(key);
++    byName.set(key,overlap?null:{id,name});
++  }
++  for (const chat of sese.conversations) {
++    const key = jinheSharedName(chat.name);
++    if (key) chats.set(key,chats.has(key)?null:chat);
++  }
++  const synced = new Set(prior);
++  const addToNine = [], nineLines = [], seseUpdates = [];
++  const nineDone = [], seseDone = [];
++  for (const [key,person] of byName) {
++    if (!person || chats.has(key)&&!chats.get(key)) continue;
++    const {id,name} = person;
++    const hasNine = nineFriends.has(id), hasSese = seseFriends.has(key);
++    const nineContact = 'contact:nine:'+id, seseContact = 'contact:sese:'+id;
++    const importFriend = hasSese&&!hasNine&&!synced.has(nineContact)&&nineFriends.size+addToNine.length<50;
++    const exportFriend = hasNine&&!hasSese&&!synced.has(seseContact);
++    if (importFriend) {addToNine.push(id);nineDone.push(nineContact);}
++    if (exportFriend) seseDone.push(seseContact);
++    if (hasNine&&hasSese) {nineDone.push(nineContact);seseDone.push(seseContact);}
++    if ((!hasNine&&!importFriend)||(!hasSese&&!exportFriend)) continue;
++
++    const left = Array.isArray(nine.chats[id])?nine.chats[id]:[], right = chats.get(key)?.messages||[];
++    const nineIds = new Set(left.map(line=>line.id)), seseIds = new Set(right.map(line=>line.id));
++    const toSese = [], toNine = [], nineTimes = [], seseTimes = [];
++    const leftById = new Map(left.map(line=>[line.id,line]));
++    const rightById = new Map(right.map(line=>[line.id,line]));
++    const recentLeft = new Set(left.slice(-250)), recentRight = new Set(right.slice(-250));
++    for (const line of left) {
++      if (!line || (line.role!=='user'&&line.role!=='assistant') || typeof line.text!=='string' || !line.text.trim() ||
++          !Number.isFinite(line.at)) continue;
++      const native = typeof line.id==='string'&&line.id || JSON.stringify([line.role,line.at,line.text.slice(0,160)]);
++      if (native.startsWith(jinheSesePrefix)) continue;
++      const mirrored = jinheNinePrefix+native;
++      const copy = rightById.get(mirrored);
++      if (copy && line.storyTime && line.storyTime !== copy.storyTime) seseTimes.push({id:mirrored,storyTime:line.storyTime});
++      else if (copy?.storyTime && !line.storyTime) nineTimes.push({id:native,storyTime:copy.storyTime});
++      const token = 'line:sese:'+id+':'+mirrored;
++      if (synced.has(token) || (!recentLeft.has(line) && !copy)) continue;
++      if (!seseIds.has(mirrored)) {
++        toSese.push({id:mirrored,from:line.role==='user'?'me':name,type:line.kind||'text',
++          content:line.text.slice(0,4000),ts:line.at,...(line.storyTime?{storyTime:line.storyTime}:{})});
++        seseIds.add(mirrored);
++      }
++      seseDone.push(token);
++    }
++    for (const line of right) {
++      if (!line || typeof line.id!=='string' || !line.id || line.id.startsWith(jinheNinePrefix) ||
++          typeof line.content!=='string' || !line.content.trim() || !Number.isFinite(line.ts)) continue;
++      const self = line.from==='me';
++      if (!self&&jinheSharedName(line.from)!==key) continue;
++      const mirrored = jinheSesePrefix+line.id;
++      const copy = leftById.get(mirrored);
++      if (copy && line.storyTime && copy.storyTime !== line.storyTime) nineTimes.push({id:mirrored,storyTime:line.storyTime});
++      const token = 'line:nine:'+id+':'+mirrored;
++      if (synced.has(token) || (!recentRight.has(line) && !copy)) continue;
++      if (!nineIds.has(mirrored)) {
++        toNine.push({id:mirrored,role:self?'user':'assistant',kind:line.type==='image'?'image':'text',
++          text:line.content.slice(0,4000),at:line.ts,...(line.storyTime?{storyTime:line.storyTime}:{})});
++        nineIds.add(mirrored);
++      }
++      nineDone.push(token);
++    }
++    if (toNine.length||nineTimes.length) nineLines.push({id,lines:toNine,times:nineTimes});
++    if (exportFriend||toSese.length||seseTimes.length) seseUpdates.push({name,addFriend:exportFriend,messages:toSese,times:seseTimes});
++  }
++  return {addToNine,nineLines,seseUpdates,nineDone,seseDone};
++}
++
++function jinheApplySeseLines(nine, additions) {
++  const chats = nine.chats ||= {};
++  const changed = [];
++  for (const {id, lines, times=[]} of additions) {
++    const existing = chats[id] || [];
++    const ids = new Set(existing.map(line => line.id));
++    const appended = lines.filter(line => !ids.has(line.id));
++    const byId = new Map(times.map(item => [item.id,item.storyTime]));
++    let updated = false;
++    const retained = existing.map(line => {
++      const key = line.id || JSON.stringify([line.role,line.at,line.text?.slice(0,160)]);
++      const storyTime = byId.get(key);
++      if (!storyTime || line.storyTime === storyTime) return line;
++      updated = true;
++      return {...line,storyTime};
++    });
++    if (!updated && !appended.length) continue;
++    changed.push([id,chats[id]]);
++    chats[id] = appended.length ? retained.concat(appended).sort((a,b)=>(a.at||0)-(b.at||0)) : retained;
++  }
++  return changed;
++}
++
++async function jinheSaveSeseFriends(scope,ids) {
++  return queuePhoneWrite(async()=>{
++    const active = phoneStoryScope();
++    if (disposed||generationActive||active?.chat!==scope.chat||active?.character!==scope.character) return false;
++    const ctx = SillyTavern.getContext(), snapshot = rawSnapshot();
++    if (snapshot.mvu.isDuringExtraAnalysis?.()||typeof ctx.saveChat!=='function') return false;
++    const data = snapshot.kernel.project(snapshot.data.stat_data);
++    const friends = [...new Set([...data.friends,...ids])];
++    const pending = jinheSesePendingFriends;
++    if (friends.length===data.friends.length && pending?.signature!==snapshot.signature) return true;
++    if (friends.length!==data.friends.length) {
++      if (friends.length>50||!ids.every(id=>data.knownIds.includes(id)||data.presentIds.includes(id))) return false;
++      const next = snapshot.kernel.apply(snapshot.data.stat_data,{type:'edit',patch:{friends}});
++      await snapshot.mvu.replaceMvuData({...snapshot.data,stat_data:next},snapshot.selector);
++      const applied = rawSnapshot();
++      if (applied.chat!==snapshot.chat||applied.id!==snapshot.id||applied.swipe!==snapshot.swipe) return false;
++      jinheSesePendingFriends = {signature:applied.signature,ids};
++    }
++    await ctx.saveChat();
++    jinheSesePendingFriends = null;
++    sendUpdate();
++    return true;
++  });
++}
++
++async function syncJinheSese() {
++  if (disposed||generationActive||jinheSeseBusy) return;
++  const scope = phoneStoryScope(), adapter = hostPage.__jinheSeseAdapter164;
++  if (!scope||!adapter) { lastSync=null; return; }
++  const archiveKey = phoneStorageKey(scope), journalKey = archiveKey+':sese-sync-v1';
++  syncKey = archiveKey;
++  jinheSeseBusy = true;
++  try {
++    if (syncedScopeKey !== archiveKey) {
++      await preparePhoneStorage(scope);
++      syncedScopeKey = archiveKey;
++    }
++    if (disposed||generationActive) return;
++    const ctx=SillyTavern.getContext(), id=ctx.chat.length-1, row=ctx.chat[id], swipe=row?.swipe_id??0;
++    const state=row?.variables?.[swipe]?.stat_data;
++    const version=adapter.revision?.(scope);
++    if (version===null) { lastSync=null; return; }
++    const inputs=contactInputs(state), archiveVersion=syncArchiveVersion;
++    const samePeople=lastSync?.chat===scope.chat && lastSync.adapter===adapter && lastSync.inputs===inputs;
++    if (samePeople && lastSync.id===id && lastSync.swipe===swipe && lastSync.version===version &&
++        version!==undefined && lastSync.archiveVersion===archiveVersion && !jinheSesePendingFriends && state) return;
++    const mark=(history=true)=>{lastSync={history,chat:scope.chat,adapter,inputs,id,swipe,version,archiveVersion};};
++    const same = () => {
++      const active = phoneStoryScope();
++      return !disposed&&active?.chat===scope.chat&&active.character===scope.character;
++    };
++    const year = JSON.parse(phoneStorage.getItem(archiveKey)||'null');
++    const nine = year?.archive?.[0];
++    if (!nine||typeof nine.chats!=='object'||!nine.chats) return;
++    const snapshot = rawSnapshot();
++    const data = snapshot.kernel.project(snapshot.data.stat_data);
++    const names = [...new Set([...data.knownIds,...data.presentIds])].map(id=>data.people[id]?.name).filter(Boolean);
++    const sese = adapter.read(scope,names,samePeople && lastSync.history?250:2000);
++    if (!sese) return;
++    const prior = JSON.parse(phoneStorage.getItem(journalKey)||'[]');
++    const done = new Set(Array.isArray(prior)?prior:[]);
++    const plan = jinheSesePlan(data,nine,sese,done,!samePeople || !lastSync.history);
++    const pending = jinheSesePendingFriends?.signature===snapshot.signature?jinheSesePendingFriends.ids:[];
++    if ((pending.length||plan.addToNine.length)&&!await jinheSaveSeseFriends(scope,[...pending,...plan.addToNine])) return;
++    if (!same()||generationActive) return;
++
++    let nineSaved = !plan.nineLines.length;
++    if (!nineSaved && activeFrame?.contentWindow?.importJinheSeseLines) {
++      nineSaved = await activeFrame.contentWindow.importJinheSeseLines(plan.nineLines);
++    } else if (!nineSaved && !activeFrame) {
++      const current = JSON.parse(phoneStorage.getItem(archiveKey)||'null');
++      if (current?.archive?.[0]?.chats) {
++        jinheApplySeseLines(current.archive[0],plan.nineLines);
++        await phoneStorage.setItem(archiveKey,JSON.stringify(current));
++        nineSaved = true;
++      }
++    }
++    const seseSaved = !plan.seseUpdates.length||await adapter.append(scope,plan.seseUpdates);
++    if (!same()) return;
++    if (nineSaved) for (const key of plan.nineDone) done.add(key);
++    if (seseSaved) for (const key of plan.seseDone) done.add(key);
++    const encoded = JSON.stringify([...done].slice(-30000));
++    if (phoneStorage.getItem(journalKey)!==encoded) await phoneStorage.setItem(journalKey,encoded);
++    if (nineSaved && seseSaved) mark();
++    jinheSeseLastError = '';
+  } catch (error) {
+    if (jinheSeseLastError!==error.message) {
+      jinheSeseLastError = error.message;
+      console.warn('[金河手机互通]',error.message);
+    }
+  } finally {
+    jinheSeseBusy = false;
+  }
+}
+ function phoneStoryScope() {
+   const chat=currentChat(),ctx=SillyTavern.getContext();
+   const character=ctx.characters?.[ctx.characterId];
+@@ -1865,6 +2076,7 @@
+ function destroy() {
+   if (disposed) return;
+   clearPhoneStoryPrompt();
++  clearInterval(jinheSeseTimer);
+   window.clearTimeout(inboxTimer);
+   disposed=true;close(true);shell.remove();
+   for (const sub of subscriptions) sub?.stop?.();
+@@ -1916,7 +2128,8 @@
+   hostPage.visualViewport?.addEventListener('resize',fitDrawer);
+   hostPage.visualViewport?.addEventListener('scroll',fitDrawer);
+   on(getButtonEvent(title),open);
+-  on(tavern_events.CHAT_CHANGED,()=>{clearPhoneStoryPrompt();window.clearTimeout(inboxTimer);hostNotice.hidden=true;generationActive=false;close(true);});
++  jinheSeseTimer=window.setInterval(syncJinheSese,3000);
++  on(tavern_events.CHAT_CHANGED,()=>{syncedScopeKey='';lastSync=null;clearPhoneStoryPrompt();window.clearTimeout(inboxTimer);hostNotice.hidden=true;generationActive=false;close(true);});
+   for (const key of ['MESSAGE_RECEIVED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_DELETED']) on(tavern_events[key],sendUpdate);
+   const refreshAccount=({detail})=>{
+     if(detail?.chat===currentChat()&&detail.floor===getLastMessageId()) sendUpdate();

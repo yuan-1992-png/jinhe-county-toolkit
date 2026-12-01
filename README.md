@@ -1,12 +1,13 @@
-# 金河九号机补丁与扩展（支持 v1.6.4 / v1.8.7 / v1.9.3 / v1.9.4 / v2.0 / v2.0-db）
+# 金河九号机补丁与扩展（支持 v1.6.4 / v1.8.7 / v1.9.3 / v1.9.4 / v2.0 / v2.0-db / v3.3）
 
-源自对金河县九号随身机的持续本地适配，现已支持 **`v1.6.4`、`v1.8.7`、`v1.9.3`、`v1.9.4`、`v2.0`、`v2.0-db`** 六个版本的模块补丁，并提供**零侵入跨端同步与酒馆代发修复扩展**、ComfyUI 工作流与合并预览工具。
+源自对金河县九号随身机的持续本地适配，现已支持 **`v1.6.4`、`v1.8.7`、`v1.9.3`、`v1.9.4`、`v2.0`、`v2.0-db`、`v3.3`** 七个版本的模块补丁，并提供**零侵入跨端同步与酒馆代发修复扩展**、ComfyUI 工作流与合并预览工具。
 
 ## 版本支持一览
 
 | 版本 | 补丁目录 | 说明 |
 | --- | --- | --- |
-| **v2.0-db（最新）** | [patches/v2.0-db/](patches/v2.0-db/) | 适配官方**九号机内置数据库版（`jinhe-phone-storage-v1` IndexedDB）**（官方已自带 `sexual_history` 修复）：① 将瑟瑟小手机 & 九号机双向互通重构适配为异步 `phoneStorage` / `IndexedDB` 接口与缓存变更通知；② 恢复所有转发模式下可见通用「酒馆预设」下拉框及 `presetMode === 'pick'` 测试分支；③ 为 `回合资料` 补充按需 `getWorldbook` 拉取 `人物档案` 条目，附 `baseline.json` 校验摘要 |
+| **v3.3（最新）** | [patches/v3.3/](patches/v3.3/) | 适配官方 **`v3.3`**（官方已内置应用商城 SDK v3、`县城生态引擎`、`[mvu_plot]` 深度 1 前缀缓存、状态栏 2 楼瘦身、人物删除、`sexual_history` 四分类及 `回合资料` 30s 世界书缓存读取）：① 移植适配新版 `phoneStorage` / `IndexedDB` 异步接口的瑟瑟小手机 & 九号机双向互通；② 恢复所有转发模式下可见通用「酒馆预设」下拉框及 `presetMode === 'pick'` 测试分支，附 5 脚本 `baseline.json` 校验摘要 |
+| **v2.0-db** | [patches/v2.0-db/](patches/v2.0-db/) | 适配官方**九号机内置数据库版（`jinhe-phone-storage-v1` IndexedDB）**（官方已自带 `sexual_history` 修复）：① 将瑟瑟小手机 & 九号机双向互通重构适配为异步 `phoneStorage` / `IndexedDB` 接口与缓存变更通知；② 恢复所有转发模式下可见通用「酒馆预设」下拉框及 `presetMode === 'pick'` 测试分支；③ 为 `回合资料` 补充按需 `getWorldbook` 拉取 `人物档案` 条目，附 `baseline.json` 校验摘要 |
 | **v2.0** | [patches/v2.0/](patches/v2.0/) | 修复 `body_profile.sexual_history`（基础/进阶/极限/情境经历）默认 `.optional()` 缺失导致 MVU `replace` 写入失败一直显示「未记录」的问题，并加固熟人重逢合并时的非空保护，附 `baseline.json` 校验摘要 |
 | **v1.9.4** | [patches/v1.9.4/](patches/v1.9.4/) | 官方已合入 `scene.date` 日期追踪、`\u003c/script` 闭合转义与 `IndexedDB` 照片/主题本地存储；本补丁新增**自建地产删除联动撤回挂牌 + 钱包「撤回」按钮（修复删掉自建地产后钱包仍残留且占用重名的问题）**，并保留无限腰力与绿泡泡互通，附 `baseline.json` 校验摘要 |
 | **v1.9.3** | [patches/v1.9.3/](patches/v1.9.3/) | 适配 `v1.9.3` 新版，新增自动 `YYYY-MM-DD` 日期追踪（`scene.date`），保留无限腰力、绿泡泡互通、熟人重登场与状态栏修复，附 `baseline.json` 校验摘要 |
@@ -25,6 +26,7 @@
 
 | 模块 | 改动 |
 | --- | --- |
+| `v3.3` 适配要点 | 官方 `v3.3` 已正式内置 `sexual_history` 四分类、`回合资料` `getCachedCountyWorldbook(world)` 缓存、`[mvu_plot]` 深度 1 前缀缓存、`县城生态引擎` 及状态栏 2 楼瘦身（`zod.patch` 与 `turn.patch` 不再需要）。本版仅保留宿主侧 `phoneStorage` 异步互通适配及内嵌页通用「酒馆预设」UI 与测试分支。 |
 | 九号机数据库版适配（`v2.0-db`） | 官方新版将小手机存储从 `localStorage` 全量迁入 `IndexedDB`（`jinhe-phone-storage-v1`）：① 宿主侧瑟瑟小手机互通改用 `phoneStorage.getItem` / `setItem`、切换聊天自动 `preparePhoneStorage` 预加载，并在 `updateCache` 写入时递增 `syncArchiveVersion`；② 内嵌页 `importJinheSeseLines` 适配异步 `await save()`；③ 恢复非 `host` 模式下通用「酒馆预设」下拉框；④ `回合资料` 通过 `getWorldbook` 按需读取预设人物 `SFW`/`NSFW` 档案。 |
 | 分类性经历修复（`v2.0`） | 修复 `BodyProfileSchema.sexual_history`（`basic` / `advanced` / `extreme` / `special`）因 `.optional()` 在新角色出场时不存在，导致 AI 输出 `op: "replace"` 被 MVU 静默丢弃、长期显示「未记录」的问题：① 在 `Zod` 中移除 `.optional()`，默认初始化为空字符串字段；② 熟人重逢合并时仅用非空字符串覆盖旧值，防止空串冲掉已有经历。 |
 | 自建地产删除与挂牌撤回（`v1.9.4`） | 修复地图删除自建地点时未清理 MVU `state.player.custom_property_offers[id]` 导致钱包残留及新建同名报「同名物业已登记」的问题：① `Zod` 新增 `unregister-property` action（仅撤回未买断挂牌，已买断自有物业受保护）；② 宿主层 `savedPhoneActions` 加入 `'unregister-property'` 确保同步落盘；③ 地图 `removeCustomPlace` 删除前自动调用撤回并加防连点保护；④ 钱包「可买断物业」列表为 `custom_*` 挂牌新增「撤回」按钮，支持一键清理历史残留并同步刷新背景地图页。 |
@@ -43,7 +45,8 @@
 
 ## 审阅位置
 
-- **v2.0-db（最新）**：`patches/v2.0-db/`（`phone-host.patch`、`phone-ui.patch`、`turn.patch`、`baseline.json`）
+- **v3.3（最新）**：`patches/v3.3/`（`phone-host.patch`、`phone-ui.patch`、`baseline.json`）
+- **v2.0-db**：`patches/v2.0-db/`（`phone-host.patch`、`phone-ui.patch`、`turn.patch`、`baseline.json`）
 - **v2.0**：`patches/v2.0/`（`zod.patch`、`baseline.json`）
 - **v1.9.4**：`patches/v1.9.4/`（`phone-host.patch`、`phone-ui.patch`、`zod.patch`、`turn.patch`、`baseline.json`）
 - **v1.9.3**：`patches/v1.9.3/`（`phone-host.patch`、`phone-ui.patch`、`zod.patch`、`turn.patch`、`status-ui.patch`、`baseline.json`）
@@ -69,7 +72,7 @@ node scripts/apply.mjs original-card.json preview
 node scripts/apply.mjs original-card.json preview --world original-world.json
 ```
 
-输出为新的 JSON 角色卡。工具校验原版三个脚本和状态栏规则的摘要，再应用补丁。`v1.8.7` / `v1.9.3` / `v1.9.4` / `v2.0` / `v2.0-db` 可直接按 `patches/<版本>/` 对应补丁审阅并合并。
+输出为新的 JSON 角色卡。工具校验原版三个脚本和状态栏规则的摘要，再应用补丁。`v1.8.7` / `v1.9.3` / `v1.9.4` / `v2.0` / `v2.0-db` / `v3.3` 可直接按 `patches/<版本>/` 对应补丁审阅并合并。
 
 仓库的六类生图任务使用同一用途和输出协议的兼容模板。通过 `--task-prompts own-templates.json` 可传入自有模板，结构见[模板样例](integrations/task-prompts.json)。
 
@@ -77,6 +80,7 @@ node scripts/apply.mjs original-card.json preview --world original-world.json
 
 ## 验证
 
+- `v3.3` 补丁脚本（`九号随身机` 及 `phoneHtml` 内嵌 `<script>`）已通过 `node --check` 语法校验，确认在保留官方 `县城生态引擎`、深度 1 `[mvu_plot]`、`回合资料` 缓存与状态栏瘦身的基础上，`phoneStorage` 异步互通与通用「酒馆预设」UI 均正常闭环。
 - `v2.0-db` 补丁脚本（`回合资料`、`九号随身机` 及 `phoneHtml` 内嵌 `<script>`）已全部通过 `node --check` 语法校验，确认 `phoneStorage` 异步互通、通用酒馆预设 UI 与 `getWorldbook` 人物档案按需加载闭环正常。
 - `v2.0` 补丁脚本（`MVU`、`Zod`、`回合资料`、`九号随身机`）已全部通过 `node --check` 语法与 PNG CRC32 校验，确认 `sexual_history` 默认结构初始化及熟人重逢非空合并保护正常。
 - `v1.9.4` 补丁脚本（`zod.js`、`turn.js`、`phone.js` 及 `phoneHtml` 内嵌 `<script>`）已全部通过 `node --check` 语法与 `\u003c/script` 闭合转义校验，确认 `unregister-property` 联动撤回、防连点与钱包撤回后背景地图刷新均正常闭环。
