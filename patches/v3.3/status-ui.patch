@@ -1,6 +1,6 @@
---- a/status-ui.html
-+++ b/status-ui.html
-@@ -68,7 +68,378 @@
+--- a/regex/金河县·同楼层状态栏.html
++++ b/regex/金河县·同楼层状态栏.html
+@@ -68,7 +68,212 @@
        --neon-cyan: #38bdf8;
        --neon-gold: #facc15;
      }
@@ -71,172 +71,6 @@
 +    .csg-hud[data-theme="obsidian"] .csg-drawer { background: rgba(14, 15, 20, 0.94); }
 +    .csg-hud[data-theme="obsidian"] .csg-map-controls select option,
 +    .csg-hud[data-theme="obsidian"] .csg-map-controls select optgroup { background-color: #16171c; color: #f3f4f6; }
-+
-+    /* ── 浅色苹果风灵动玻璃（iosglass） ─────────────────── */
-+    .csg-hud[data-theme="iosglass"] {
-+      --bg-shell: linear-gradient(160deg, rgba(252, 253, 255, 0.84) 0%, rgba(243, 246, 252, 0.88) 100%);
-+      --bg-bezel: rgba(255, 255, 255, 0.92);
-+      --bg-card: rgba(255, 255, 255, 0.88);
-+      --bg-inset: rgba(241, 245, 249, 0.9);
-+      --neon-pink: #007aff;
-+      --neon-purple: #5856d6;
-+      --neon-cyan: #0284c7;
-+      --neon-gold: #b45309;
-+      --neon-lime: #059669;
-+      --neon-red: #dc2626;
-+      --text-main: #0f172a;
-+      --text-sub: #334155;
-+      --text-muted: #64748b;
-+      --glow-intensity: 0;
-+      backdrop-filter: blur(24px) saturate(180%);
-+      -webkit-backdrop-filter: blur(24px) saturate(180%);
-+      border-color: rgba(15, 23, 42, 0.1);
-+      box-shadow:
-+        0 12px 32px rgba(15, 23, 42, 0.08),
-+        0 1px 3px rgba(15, 23, 42, 0.06),
-+        inset 0 1px 0 rgba(255, 255, 255, 0.95);
-+    }
-+    .csg-hud[data-theme="iosglass"].is-horny { border-color: rgba(0, 122, 255, 0.5); }
-+    .csg-hud[data-theme="iosglass"].is-horny::after {
-+      box-shadow: inset 0 0 16px rgba(0, 122, 255, 0.18), 0 0 18px rgba(0, 122, 255, 0.16);
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-hero-bar {
-+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(248, 250, 252, 0.55));
-+      border-bottom: 1px solid rgba(15, 23, 42, 0.07);
-+      box-shadow: none;
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-switchers {
-+      background: rgba(248, 250, 252, 0.72);
-+      border-bottom: 1px solid rgba(15, 23, 42, 0.07);
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-drawer {
-+      background: rgba(248, 250, 252, 0.94);
-+      border-bottom: 1px solid rgba(15, 23, 42, 0.08);
-+    }
-+    .csg-hud[data-theme="iosglass"] :is(.csg-signboard, .csg-girl-banner, .csg-voice-box, .csg-contrast-box, .csg-card, .meiki-card, .csg-moment-card, .csg-roster-item) {
-+      background: rgba(255, 255, 255, 0.92);
-+      border-color: rgba(15, 23, 42, 0.09);
-+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
-+    }
-+    .csg-hud[data-theme="iosglass"] :is(.csg-anatomy-step, .csg-cyl-item, .csg-cyl-tube, .csg-react-spotlight, .csg-womb-react, .csg-receipt-box, .csg-moment-photo, .csg-quick-bar, .csg-layer-3d, .csg-trophy-pill, .csg-vibe, .csg-track, .csg-womb-track, .csg-womb-fill) {
-+      background: rgba(241, 245, 249, 0.92);
-+      border-color: rgba(15, 23, 42, 0.08);
-+      box-shadow: none;
-+    }
-+    .csg-hud[data-theme="iosglass"] :is(.csg-switch, .csg-theme-dot, .csg-cast-pill, .csg-tab, .csg-chip, .csg-item-chip, .csg-quick-btn, .csg-size-chip, .csg-dialect-lamp) {
-+      background: rgba(15, 23, 42, 0.05);
-+      border-color: rgba(15, 23, 42, 0.1);
-+      color: #334155;
-+      box-shadow: none;
-+    }
-+    .csg-hud[data-theme="iosglass"] :is(.csg-switch[aria-expanded="true"], .csg-theme-dot[aria-pressed="true"], .csg-tab[aria-selected="true"], .csg-cast-pill.is-selected, .csg-size-chip.is-active, .csg-dialect-lamp.is-active) {
-+      background: #007aff;
-+      border-color: #007aff;
-+      color: #ffffff;
-+      box-shadow: 0 2px 8px rgba(0, 122, 255, 0.28);
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-cast-pill.is-selected .mini-aff { color: #ffffff; }
-+    .csg-hud[data-theme="iosglass"] :is(.csg-loc-name, .csg-girl-name, .csg-voice-text, .csg-layer-val, .csg-cyl-val, .csg-moment-text, .csg-womb-react, .csg-roster-top, .csg-sec-head) {
-+      color: #0f172a;
-+      text-shadow: none;
-+    }
-+    .csg-hud[data-theme="iosglass"] :is(.csg-vibe, .csg-eco-rumor, .csg-item-chip, .csg-thread-chip, .csg-moment-photo, .csg-receipt-box, .csg-receipt-line) {
-+      color: #334155;
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-spot-badge {
-+      background: rgba(0, 122, 255, 0.12);
-+      color: #0066d6;
-+      box-shadow: none;
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-threads-bar {
-+      background: rgba(0, 122, 255, 0.06);
-+      border-color: rgba(0, 122, 255, 0.18);
-+      color: #0f172a;
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-thread-chip {
-+      background: rgba(255, 255, 255, 0.9);
-+      border-color: rgba(15, 23, 42, 0.1);
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-eco-strip {
-+      background: rgba(2, 132, 199, 0.06);
-+      border-color: rgba(2, 132, 199, 0.18);
-+      box-shadow: none;
-+    }
-+    .csg-hud[data-theme="iosglass"] :is(.csg-eco-weather, .csg-tag-dialect) {
-+      background: rgba(2, 132, 199, 0.11);
-+      border-color: rgba(2, 132, 199, 0.25);
-+      color: #0369a1;
-+      box-shadow: none;
-+    }
-+    .csg-hud[data-theme="iosglass"] :is(.csg-tag-archetype, .csg-xp-chip) {
-+      background: rgba(88, 86, 214, 0.1);
-+      border-color: rgba(88, 86, 214, 0.24);
-+      color: #4f46e5;
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-contrast-box .csg-box-kicker { color: #4f46e5; }
-+    .csg-hud[data-theme="iosglass"] :is(.csg-body-chip, .csg-state-hint, .csg-moment-priv, .csg-privacy-lamp.is-locked, .csg-chip.lock.is-busy) {
-+      background: rgba(0, 122, 255, 0.1);
-+      border-color: rgba(0, 122, 255, 0.25);
-+      color: #0066d6;
-+    }
-+    .csg-hud[data-theme="iosglass"] :is(.csg-perk-chip, .csg-dialect-lamp.is-unlocked, .csg-grade-badge) {
-+      background: rgba(217, 119, 6, 0.12);
-+      border-color: rgba(217, 119, 6, 0.3);
-+      color: #b45309;
-+      box-shadow: none;
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-grade-badge[data-grade="极品名器"] {
-+      background: linear-gradient(135deg, rgba(0, 122, 255, 0.15), rgba(88, 86, 214, 0.15));
-+      border-color: #007aff;
-+      color: #0055cc;
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-layer-3d.is-secret {
-+      background: rgba(0, 122, 255, 0.06);
-+      border-color: rgba(0, 122, 255, 0.24);
-+      box-shadow: none;
-+    }
-+    .csg-hud[data-theme="iosglass"] :is(.csg-layer-3d.is-secret .csg-layer-label, .csg-anatomy-tag, .csg-womb-icon) { color: #007aff; }
-+    .csg-hud[data-theme="iosglass"] .csg-risk.danger {
-+      background: rgba(220, 38, 38, 0.12);
-+      border-color: rgba(220, 38, 38, 0.35);
-+      color: #b91c1c;
-+    }
-+    .csg-hud[data-theme="iosglass"] :is(.fill-pink, .cyl-pink) {
-+      background: linear-gradient(180deg, #38bdf8, #007aff);
-+      box-shadow: none;
-+    }
-+    .csg-hud[data-theme="iosglass"] :is(.fill-purple, .cyl-purple) {
-+      background: linear-gradient(180deg, #818cf8, #5856d6);
-+      box-shadow: none;
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-womb-capsule {
-+      background: #ffffff;
-+      border-color: rgba(0, 122, 255, 0.35);
-+      box-shadow: 0 2px 8px rgba(0, 122, 255, 0.12);
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-womb-liquid { fill: rgba(0, 122, 255, 0.28); }
-+    .csg-hud[data-theme="iosglass"] .csg-womb-track > span {
-+      background: linear-gradient(90deg, #007aff, #38bdf8);
-+      box-shadow: none;
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-aff-ring { filter: drop-shadow(0 0 4px rgba(0, 122, 255, 0.22)); }
-+    .csg-hud[data-theme="iosglass"] .csg-map-controls select,
-+    .csg-hud[data-theme="iosglass"] .csg-map-controls button {
-+      color-scheme: light;
-+      background: #ffffff;
-+      color: #0f172a;
-+      border-color: rgba(15, 23, 42, 0.16);
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-map-controls select option,
-+    .csg-hud[data-theme="iosglass"] .csg-map-controls select optgroup {
-+      background-color: #ffffff;
-+      color: #0f172a;
-+    }
-+    .csg-hud[data-theme="iosglass"] .csg-quick-btn:hover {
-+      border-color: #007aff;
-+      color: #007aff;
-+      background: rgba(0, 122, 255, 0.08);
-+    }
 +
 +    .csg-hud:is([data-theme="glass3d"], [data-theme="obsidian"]).is-horny {
 +      border-color: rgba(var(--accent-rgb), 0.72);
@@ -380,7 +214,7 @@
      /* ── 3D 掌机/展示柜外壳 ─────────────────────────────── */
      .csg-hud {
        --csg-hud-width: 780px;
-@@ -288,6 +659,8 @@
+@@ -288,6 +493,8 @@
        background: rgba(255,255,255,0.08); color: var(--text-main); border: 1px solid rgba(255,255,255,0.16);
        border-radius: 8px; padding: 5px 9px; font-size: 12px; font-family: inherit;
      }
@@ -389,7 +223,7 @@
      .csg-map-controls button:not(:disabled) { border-color: var(--neon-cyan); color: var(--neon-cyan); cursor: pointer; }
      .csg-map-controls button:disabled { opacity: 0.45; }
      #csg-map-area, #csg-map-feedback { margin-top: 6px; font-size: 11.5px; color: var(--text-muted); }
-@@ -335,6 +708,7 @@
+@@ -335,6 +542,7 @@
      /* ── 主体：3D 全息橱窗角色区 ─────────────────────────── */
      #csg-active { padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 11px; }
      #csg-active[hidden] { display: none; }
@@ -397,7 +231,262 @@
  
      .csg-cast-pills { display: flex; gap: 7px; flex-wrap: wrap; }
      .csg-cast-pills[hidden] { display: none; }
-@@ -776,11 +1150,15 @@
+@@ -724,6 +932,254 @@
+     .csg-eco-crowd { color: var(--neon-gold); font-weight: 600; }
+     .csg-eco-rumor { color: #d8c2e8; flex: 1 1 220px; }
+ 
++    /* ── 浅色苹果风灵动玻璃（iosglass：置于 style 末尾以完全覆盖基础样式） ── */
++    .csg-hud[data-theme="iosglass"] {
++      --bg-shell: linear-gradient(155deg, rgba(202, 212, 228, 0.58) 0%, rgba(218, 225, 236, 0.50) 52%, rgba(196, 207, 224, 0.62) 100%);
++      --bg-bezel: rgba(236, 241, 248, 0.86);
++      --bg-card: rgba(255, 255, 255, 0.90);
++      --bg-inset: rgba(241, 245, 250, 0.88);
++      --neon-pink: #007aff;
++      --neon-purple: #5856d6;
++      --neon-cyan: #0284c7;
++      --neon-gold: #b45309;
++      --neon-lime: #059669;
++      --neon-red: #dc2626;
++      --text-main: #0f172a;
++      --text-sub: #334155;
++      --text-muted: #526075;
++      --glow-intensity: 0;
++      color: #0f172a;
++      backdrop-filter: blur(26px) saturate(165%);
++      -webkit-backdrop-filter: blur(26px) saturate(165%);
++      border-color: rgba(255, 255, 255, 0.65);
++      box-shadow:
++        0 14px 36px rgba(15, 23, 42, 0.14),
++        0 2px 6px rgba(15, 23, 42, 0.06),
++        inset 0 1px 0 rgba(255, 255, 255, 0.85);
++    }
++    .csg-hud[data-theme="iosglass"].is-horny { border-color: rgba(0, 122, 255, 0.5); }
++    .csg-hud[data-theme="iosglass"].is-horny::after {
++      box-shadow: inset 0 0 16px rgba(0, 122, 255, 0.14), 0 0 18px rgba(0, 122, 255, 0.14);
++    }
++    .csg-hud[data-theme="iosglass"] .csg-hero-bar {
++      background: rgba(232, 238, 247, 0.45);
++      border-bottom: 1px solid rgba(15, 23, 42, 0.08);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-switchers {
++      background: rgba(222, 230, 242, 0.52);
++      border-bottom: 1px solid rgba(15, 23, 42, 0.08);
++    }
++    .csg-hud[data-theme="iosglass"] .csg-drawer {
++      background: rgba(236, 241, 248, 0.90);
++      border-bottom: 1px solid rgba(15, 23, 42, 0.08);
++    }
++    .csg-hud[data-theme="iosglass"] :is(
++      .csg-signboard, .csg-girl-banner, .csg-voice-box, .csg-contrast-box,
++      .csg-card, .meiki-card, .csg-moment-card, .csg-roster-item
++    ) {
++      background: rgba(255, 255, 255, 0.90);
++      border-color: rgba(15, 23, 42, 0.08);
++      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05);
++      color: #0f172a;
++    }
++    .csg-hud[data-theme="iosglass"] :is(
++      .csg-vibe-ticker, .csg-dossier-cell, .csg-life > div, .csg-layer-3d,
++      .csg-react-spotlight, .csg-anatomy-step, .csg-cyl-item, .csg-womb-react,
++      .csg-receipt-box, .csg-moment-photo, .csg-quick-bar, .csg-trophy-pill,
++      .csg-womb-fill
++    ) {
++      background: rgba(241, 245, 250, 0.88);
++      border-color: rgba(15, 23, 42, 0.08);
++      box-shadow: none;
++      color: #1e293b;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-vibe-ticker {
++      color: #334155;
++      border-left-color: #007aff;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-tabs {
++      background: rgba(15, 23, 42, 0.06);
++      border-color: rgba(15, 23, 42, 0.08);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-tab {
++      background: transparent;
++      border-color: transparent;
++      color: #475569;
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(
++      .csg-stat-pill, .csg-chip, .csg-item-chip, .csg-switch, .csg-theme-dot,
++      .csg-cast-pill, .csg-quick-btn, .csg-size-chip, .csg-dialect-lamp,
++      .csg-region-action
++    ) {
++      background: rgba(15, 23, 42, 0.06);
++      border-color: rgba(15, 23, 42, 0.09);
++      color: #1e293b;
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-stat-pill.asset {
++      background: rgba(2, 132, 199, 0.11);
++      border-color: rgba(2, 132, 199, 0.25);
++      color: #0369a1;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-receipt-btn {
++      background: rgba(217, 119, 6, 0.11);
++      border-color: rgba(217, 119, 6, 0.28);
++      color: #b45309;
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(
++      .csg-switch[aria-expanded="true"], .csg-theme-dot[aria-pressed="true"],
++      .csg-tab[aria-selected="true"], .csg-cast-pill.is-selected,
++      .csg-size-chip.is-active, .csg-dialect-lamp.is-active,
++      .csg-region-action[aria-pressed="true"]
++    ) {
++      background: #007aff;
++      border-color: #007aff;
++      color: #ffffff;
++      box-shadow: 0 2px 8px rgba(0, 122, 255, 0.26);
++    }
++    .csg-hud[data-theme="iosglass"] .csg-cast-pill.is-selected .mini-aff { color: #ffffff; }
++    .csg-hud[data-theme="iosglass"] :is(
++      .csg-loc-name, .csg-girl-name, .csg-voice-text, .csg-layer-val,
++      .csg-cyl-val, .csg-moment-text, .csg-womb-react, .csg-roster-top,
++      .csg-sec-head, .csg-dossier-cell .val
++    ) {
++      color: #0f172a;
++      text-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(
++      .csg-eco-rumor, .csg-thread-chip, .csg-moment-photo,
++      .csg-receipt-box, .csg-receipt-line
++    ) {
++      color: #334155;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-spot-badge {
++      background: rgba(0, 122, 255, 0.12);
++      color: #0055cc;
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-threads-bar {
++      background: rgba(0, 122, 255, 0.06);
++      border-color: rgba(0, 122, 255, 0.18);
++      color: #0f172a;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-thread-chip {
++      background: rgba(255, 255, 255, 0.90);
++      border-color: rgba(15, 23, 42, 0.10);
++    }
++    .csg-hud[data-theme="iosglass"] .csg-eco-strip {
++      background: rgba(2, 132, 199, 0.07);
++      border-color: rgba(2, 132, 199, 0.20);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.csg-eco-weather, .csg-tag-dialect, .csg-sens-chip) {
++      background: rgba(2, 132, 199, 0.11);
++      border-color: rgba(2, 132, 199, 0.26);
++      color: #0369a1;
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.csg-tag-archetype, .csg-xp-chip) {
++      background: rgba(88, 86, 214, 0.10);
++      border-color: rgba(88, 86, 214, 0.24);
++      color: #4338ca;
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-contrast-box .csg-box-kicker { color: #4338ca; }
++    .csg-hud[data-theme="iosglass"] :is(
++      .csg-pill, .csg-body-chip, .csg-state-hint, .csg-moment-priv,
++      .csg-privacy-lamp.is-locked, .csg-chip.lock.is-busy
++    ) {
++      background: rgba(0, 122, 255, 0.10);
++      border-color: rgba(0, 122, 255, 0.24);
++      color: #0055cc;
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.csg-perk-chip, .csg-dialect-lamp.is-unlocked, .csg-grade-badge, .csg-privacy-lamp.is-semi, .csg-risk.warn) {
++      background: rgba(217, 119, 6, 0.11);
++      border-color: rgba(217, 119, 6, 0.28);
++      color: #b45309;
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.csg-privacy-lamp.is-open, .csg-risk.safe) {
++      background: rgba(5, 150, 105, 0.11);
++      border-color: rgba(5, 150, 105, 0.28);
++      color: #047857;
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-grade-badge[data-grade="极品名器"] {
++      background: rgba(0, 122, 255, 0.14);
++      border-color: rgba(0, 122, 255, 0.35);
++      color: #0055cc;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-layer-3d.is-secret {
++      background: rgba(0, 122, 255, 0.07);
++      border-color: rgba(0, 122, 255, 0.24);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.csg-layer-3d.is-secret .csg-layer-label, .csg-anatomy-tag, .csg-womb-icon) {
++      color: #007aff;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-risk.danger {
++      background: rgba(220, 38, 38, 0.11);
++      border-color: rgba(220, 38, 38, 0.32);
++      color: #b91c1c;
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.csg-meter-track, .csg-stamina-mini, .csg-womb-track, .csg-cyl-tube) {
++      background: rgba(15, 23, 42, 0.09);
++      border-color: rgba(15, 23, 42, 0.08);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.fill-pink, .cyl-pink) {
++      background: linear-gradient(90deg, #38bdf8, #007aff);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.fill-purple, .cyl-purple) {
++      background: linear-gradient(90deg, #818cf8, #5856d6);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] :is(.cyl-cyan, .cyl-gold) { box-shadow: none; }
++    .csg-hud[data-theme="iosglass"] .csg-aff-ring { filter: none; }
++    .csg-hud[data-theme="iosglass"] .csg-aff-ring circle:first-of-type {
++      fill: rgba(241, 245, 250, 0.92);
++      stroke: rgba(15, 23, 42, 0.10);
++    }
++    .csg-hud[data-theme="iosglass"] .csg-womb-capsule {
++      background: rgba(0, 122, 255, 0.08);
++      border-color: rgba(0, 122, 255, 0.28);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-womb-track > span {
++      background: linear-gradient(90deg, #007aff, #38bdf8);
++      box-shadow: none;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-map-controls select,
++    .csg-hud[data-theme="iosglass"] .csg-map-controls button {
++      background: rgba(255, 255, 255, 0.92);
++      color: #0f172a;
++      border-color: rgba(15, 23, 42, 0.16);
++      box-shadow: none;
++      color-scheme: light;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-map-controls select option,
++    .csg-hud[data-theme="iosglass"] .csg-map-controls select optgroup {
++      background-color: #ffffff;
++      color: #0f172a;
++    }
++    .csg-hud[data-theme="iosglass"] .csg-region-dialog {
++      background: rgba(248, 250, 252, 0.96);
++      color: #0f172a;
++      border-color: rgba(15, 23, 42, 0.14);
++      box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
++    }
++    .csg-hud[data-theme="iosglass"] .csg-quick-btn:hover {
++      border-color: #007aff;
++      color: #007aff;
++      background: rgba(0, 122, 255, 0.09);
++    }
+   </style>
+ </head>
+ <body>
+@@ -776,11 +1232,15 @@
        <button type="button" class="csg-switch" id="csg-dialect-btn" aria-expanded="false" aria-controls="csg-drawer-dialects">🏮 方言图鉴 (<span data-bind="dialect_count">0</span>/7)</button>
        <button type="button" class="csg-switch" id="csg-roster-btn" aria-expanded="false" aria-controls="csg-drawer-roster">📱 后宫名册 (<span data-bind="roster_count">0</span> 人)</button>
        <button type="button" class="csg-switch" id="csg-size-btn" aria-expanded="false" aria-controls="csg-drawer-size">📐 尺寸</button>
@@ -418,7 +507,16 @@
        </div>
      </div>
  
-@@ -1570,6 +1948,25 @@
+@@ -988,7 +1448,7 @@
+           <p class="csg-sec-title">🌺 专属名器 3D 解剖</p>
+           <div class="csg-card meiki-card">
+             <div class="csg-sec-head">
+-              <span>🌺 <strong data-bind="meiki_name" style="color:#fff;font-size:15px">未勘探</strong></span>
++              <span>🌺 <strong data-bind="meiki_name" style="color:var(--text-main);font-size:15px">未勘探</strong></span>
+               <span class="csg-grade-badge" data-bind="meiki_grade" data-grade="">未鉴定</span>
+             </div>
+             <div class="csg-tags-row" data-bind-list="perk_tags"></div>
+@@ -1570,6 +2030,25 @@
          });
        }
  
@@ -444,7 +542,7 @@
        // 三视图：页签切换或全展开对照，玩家的选择按浏览器记住。
        let tabMode = foldStore?.getItem('jinhe-hud-tabmode') || 'tabs';
        let activeTab = foldStore?.getItem('jinhe-hud-tab') || 'profile';
-@@ -2487,7 +2884,8 @@
+@@ -2487,7 +2966,8 @@
        const THEME_KEY = 'jinhe-hud-theme-v2';
        const themeButtons = [...rootEl.querySelectorAll('[data-theme-pick]')];
        let currentTheme = foldStore?.getItem(THEME_KEY) || 'lust3d';
