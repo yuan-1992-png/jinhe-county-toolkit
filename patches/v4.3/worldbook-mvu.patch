@@ -1,0 +1,29 @@
+--- a/worldbook/[mvu_update]变量更新规则.txt
++++ b/worldbook/[mvu_update]变量更新规则.txt
+@@ -30,7 +30,7 @@
+         affinity: number, interaction_style: string, personality_contrast: string, inner_voice: string,
+         body_tags: string[], daily_life: { work: string, income: string, routine: string, availability: string },
+         outfit: { style_name: string, outer_wear: string, inner_secret: string, strip_stage: string },
+-        body_profile: { figure_summary: string, figure: string, tattoo_piercing: string, sex_exp: string, experience_summary?: string, sensitivity_profile?: string, fertility_state: string, sexual_history: { basic: string, advanced: string, extreme: string, special: string } },
++        body_profile: { figure_summary: string, figure: string, tattoo_piercing: string, sex_exp: string, experience_summary?: string, sensitivity_profile?: string, dating_count?: number, partner_count?: number, pregnancy_history?: string, debt_status?: string, fertility_state: string, sexual_history: { basic: string, advanced: string, extreme: string, special: string } },
+         body_status: { arousal: number, shame: number, sensitivity_tags: string[], fetish_xp: string, current_react: string, posture: string },
+         meiki: { name: string, grade: string, outer_shape: string, inner_texture: string, cervix_trait: string, perk_tags: string[],
+           climax_reflex: string, wetness: number, dev_degree: number, orgasm_count: number, creampie_count: number },
+@@ -60,6 +60,7 @@
+       - 名器按三段解剖分开写：outer_shape 只写外鲍与唇瓣（形态、毛发、阴蒂敏感度），inner_texture 只写入口门锁与中段肉壁（褶皱、颗粒、温度、汁水），cervix_trait 只写深处穷穹与宫口特性。perk_tags 写 2 到 3 个被动词条（如 秒潮喷泉、冠沟死锁、拔出挽留、温度滚烫、夹腿催精、宫口吮吸），随开发度提升而解锁或进化，不要一次写满。
+       - dev_degree 分三段表现：0–29 生涩期紧窄抗拒、要足够前戏才进得去；30–69 熟稔期开始记住{{user}}的形状，一进去就主动湿润贴合；70–100 专属性器期形成专属肉腔，听到声音或被碰到敏感带就会自动泛滥、宫口主动下沉迎合。写效果时按当前所在阶段写，不要跳档。
+       - experience_summary 只写过往经验概况，sensitivity_profile 只写稳定体质。sexual_history 的 basic、advanced、extreme、special 只写已知分类经历，分别存放。优先用 replace 更新 /active_girls/ID/body_profile/sexual_history/分类，只提交本轮新增或明确更正的分类。整组提交时只写有变化的键。sex_exp 是旧档合写摘要，已有就保留。没有新事实就保持原值。
++      - 剧情里交代或变动过往恋爱/性伴/生育/欠债情况（含与{{user}}首次发生关系使性伴数增加）时，同步用 replace 更新 /active_girls/ID/body_profile/dating_count（整数）、partner_count（整数）、pregnancy_history（如"未育"/"一胎"）或 debt_status（如"无外债"/"欠网贷2万"）。
+     womb:
+       - 本轮资料里的 womb 是当前存档。周期未记录或 conception_chance 为 null 时保留缺失，除非本轮得到实际信息。
+       - 深入顶撞、宫口研磨或无套内射时同步更新：fill_rate（宫腔灌满度）与 semen_volume（留存毫升，单次内射 +15 到 45）用 delta 增加，womb_temp 写宫口开合与吸吮状态，womb_react 写小腹与宫腔的实时感受。
+--- a/worldbook/[mvu_update]变量输出格式.txt
++++ b/worldbook/[mvu_update]变量输出格式.txt
+@@ -11,6 +11,7 @@
+     - 候选实际到场时沿用 encounter_candidates 中该人的 ID 和 dialect。有 name 时沿用该姓名。name_by_model 为 true 时，把正文已介绍的常见姓名写入 name 字段；有 surname 时保留指定的姓。
+     - 发生亲热或做爱剧情时，同步更新该角色的 outfit、body_profile、body_status（arousal、shame、sensitivity_tags、fetish_xp、current_react、posture）和 meiki（wetness、dev_degree、orgasm_count、creampie_count 及名器描述）。
+     - 四类经历有新事实时，用 replace 更新对应分类，如 /active_girls/ID/body_profile/sexual_history/basic。值写正文已确认的简短事实，其余分类省略。
++    - 聊到恋爱/性伴人数、生育史、欠债，或与{{user}}首次发生关系导致人数变化时，同步用 replace 更新 /active_girls/ID/body_profile/dating_count、partner_count、pregnancy_history 或 debt_status。
+     - 本轮每人的心声写 /active_girls/ID/inner_voice。混熟度用 delta，单轮最多 ±3。
+     - 有时间、实际到场名单、收支、微信联系、朋友圈、租约或事件变化时，用 insert /turn_request 合并提交一次。
+     - turn_request 常用字段为 minutes、present_ids、charges、contacts、moment、property、earning、event_seen、thread。把本轮已实际完成的动作合并到一个 insert /turn_request 对象。

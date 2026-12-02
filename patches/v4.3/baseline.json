@@ -1,0 +1,19 @@
+{
+  "version": "v4.3",
+  "card": "金河县的精神小妹们v4.3 · 九号随身机",
+  "scripts": {
+    "金河县 · MVU": "7c7798e81d75c7688407d27f926b05f8832bd97ca49828807edd4e48085306db",
+    "金河县 · Zod": "383a88f1e28a3d0e375f880781367409831584007c9fb5af4afdacdb1ba55176",
+    "金河县 · 回合资料": "c6951813e60b39b00f3061f7b9428c7e1111358c4fff0d58f095c171d3da89d1",
+    "金河县 · 九号随身机": "f4614663c776922cb90cae2feb9c6dc7bdc6fefe21f07e02b905d074b12b8b23",
+    "金河县 · 宇宙内核": "d2aaf47b826fb6f10cabc1c555d09b17b2e8685e92a8e5c5ec471a4b400ab256",
+    "金河县 · 记忆与控制台": "dbf6133cd0e8e3165bf18ebe242b7b4e049e02b048def0acdef0bc051a3b4d65"
+  },
+  "regex": {
+    "金河县·同楼层状态栏": "649b04fe81c8d31b66f8bc6cddf23077cc0550237edddb727bc3bf5394c5923c"
+  },
+  "worldbook": {
+    "[mvu_update]变量更新规则": "13d7178b8088747dd78e7cffb206a324c385e402b396a8be12a29bacea6eef38",
+    "[mvu_update]变量输出格式": "547f899e8ce4750deee2663e95e35394c1a45c62fea793ade34abf1965373389"
+  }
+}

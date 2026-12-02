@@ -1,0 +1,143 @@
+--- a/scripts/金河县 · 宇宙内核.js
++++ b/scripts/金河县 · 宇宙内核.js
+@@ -293,6 +293,7 @@
+       lastGazetteDay: 0,
+       weatherState: { id: 'clear_breeze', rainStreak: 0 },
+       activeVehicleId: 'ebike_mod',
++      customVehicles: [],
+       staffAssignments: {},
+       enabledModIds: [],
+       enabledDialectIds: [],
+@@ -327,6 +328,20 @@
+     base.lastTickKey = typeof raw.lastTickKey === 'string' ? raw.lastTickKey : '';
+     base.lastGazetteDay = Number.isInteger(raw.lastGazetteDay) ? raw.lastGazetteDay : 0;
+     base.activeVehicleId = typeof raw.activeVehicleId === 'string' && raw.activeVehicleId ? raw.activeVehicleId : 'ebike_mod';
++    base.customVehicles = Array.isArray(raw.customVehicles)
++      ? raw.customVehicles
++          .filter(v => v && typeof v === 'object' && typeof v.id === 'string' && v.id.trim() && typeof v.name === 'string' && v.name.trim())
++          .slice(0, 30)
++          .map(v => ({
++            id: trimText(v.id, 64),
++            name: trimText(v.name, 24),
++            speed: Number(clamp(Number(v.speed) || 2.5, 0.5, 6).toFixed(1)),
++            seats: Math.round(clamp(Number(v.seats) || 2, 1, 9)),
++            rainCover: v.rainCover === true,
++            checkRisk: Math.round(clamp(Number(v.checkRisk) || 0, 0, 5)),
++            note: trimText(v.note || '玩家自建出行载具', 80),
++          }))
++      : [];
+     base.staffAssignments = raw.staffAssignments && typeof raw.staffAssignments === 'object' ? raw.staffAssignments : {};
+     base.enabledModIds = Array.isArray(raw.enabledModIds)
+       ? [...new Set(raw.enabledModIds.filter(id => typeof id === 'string' && id.trim()))]
+@@ -972,6 +987,9 @@
+ 
+   function getAvailableVehicles(store) {
+     const map = new Map(BASE_VEHICLES.map(v => [v.id, { ...v, source: 'core' }]));
++    for (const v of (Array.isArray(store.customVehicles) ? store.customVehicles : [])) {
++      if (v && v.id && v.name) map.set(v.id, { ...v, source: 'custom' });
++    }
+     for (const mod of getEnabledMods(store)) {
+       for (const v of mod.vehicles) {
+         map.set(v.id, { ...v, source: mod.manifest.id, modName: mod.manifest.name });
+@@ -1514,14 +1532,49 @@
+   }
+ 
+   // ----------------------------- 可选副 API：异步金河早报 / 贴吧热帖 -----------------------------
+-  function readGlobalApiConfig() {
+-    const raw = safeJsonParse(safeLsGet(GLOBAL_API_STORAGE_KEY), {});
+-    return {
+-      baseUrl: typeof raw?.baseUrl === 'string' ? raw.baseUrl.trim().replace(/\/+$/, '') : '',
+-      apiKey: typeof raw?.apiKey === 'string' ? raw.apiKey.trim() : '',
+-      model: typeof raw?.model === 'string' ? raw.model.trim() : '',
+-    };
+-  }
++  let cachedPhoneChatApi = null;
++  function extractPhoneChatApi(raw) {
++    const item = raw && typeof raw === 'object' && Object.hasOwn(raw, 'value') ? raw.value : raw;
++    const parsed = typeof item === 'string' ? safeJsonParse(item, null) : item;
++    const c = parsed?.chat && typeof parsed.chat === 'object' ? parsed.chat : null;
++    if (!c) return null;
++    const baseUrl = typeof c.base === 'string' ? c.base.trim().replace(/\/+$/, '') : '';
++    const model = typeof c.model === 'string' ? c.model.trim() : '';
++    const apiKey = typeof c.key === 'string' ? c.key.trim() : '';
++    if (!baseUrl && !model && !apiKey) return null;
++    return { baseUrl, model, apiKey };
++  }
++  async function refreshPhoneChatApi() {
++    const idbVal = await readIdbRecordReadonly(PHONE_STORAGE_DB, PHONE_STORAGE_STORE, 'jinhe-phone-api-settings-v1');
++    const next = extractPhoneChatApi(idbVal)
++      || extractPhoneChatApi(hostPage.__jinhePhoneChatApi)
++      || extractPhoneChatApi(safeLsGet('jinhe-phone-api-settings-v1'));
++    if (next) {
++      cachedPhoneChatApi = next;
++      try { hostPage.__jinhePhoneChatApi = { chat: { base: next.baseUrl, model: next.model, key: next.apiKey } }; } catch {}
++    }
++    return next;
++  }
++  function readPhoneChatApi() {
++    return cachedPhoneChatApi
++      || extractPhoneChatApi(hostPage.__jinhePhoneChatApi)
++      || extractPhoneChatApi(safeLsGet('jinhe-phone-api-settings-v1'));
++  }
++
++  function readGlobalApiConfig() {
++    const raw = safeJsonParse(safeLsGet(GLOBAL_API_STORAGE_KEY), {});
++    const usePhoneApi = raw?.usePhoneApi !== false;
++    const phoneApi = usePhoneApi ? readPhoneChatApi() : null;
++    const ownBase = typeof raw?.baseUrl === 'string' ? raw.baseUrl.trim().replace(/\/+$/, '') : '';
++    const ownKey = typeof raw?.apiKey === 'string' ? raw.apiKey.trim() : '';
++    const ownModel = typeof raw?.model === 'string' ? raw.model.trim() : '';
++    return {
++      baseUrl: phoneApi?.baseUrl || ownBase,
++      apiKey: phoneApi?.apiKey || ownKey,
++      model: phoneApi?.model || ownModel,
++    };
++  }
++  void refreshPhoneChatApi().then(() => { try { notifyListeners(); } catch {} });
+ 
+   function normalizeOpenAiEndpoint(rawBase) {
+     let url;
+@@ -1608,6 +1661,7 @@
+       return { ok: false, error: '早报正在后台生成中，请稍候片刻' };
+     }
+     const store = requireActiveWorld();
++    await refreshPhoneChatApi();
+     const cfg = readGlobalApiConfig();
+     if (!cfg.baseUrl || !cfg.apiKey || !cfg.model) {
+       return {
+@@ -2841,6 +2895,35 @@
+       const avail = getAvailableVehicles(store);
+       if (!avail.some(v => v.id === vehicleId)) throw new Error('未找到指定的载具');
+       store.activeVehicleId = vehicleId;
++    }),
++    addCustomVehicle: input => {
++      let created = null;
++      mutateWorld(store => {
++        const name = trimText(input?.name, 24);
++        if (!name) throw new Error('载具名称不能为空');
++        store.customVehicles = Array.isArray(store.customVehicles) ? store.customVehicles : [];
++        if (store.customVehicles.length >= 30) throw new Error('自建载具最多保存 30 辆');
++        const id = 'custom_veh_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
++        created = {
++          id,
++          name,
++          speed: Number(clamp(Number(input?.speed) || 2.5, 0.5, 6).toFixed(1)),
++          seats: Math.round(clamp(Number(input?.seats) || 2, 1, 9)),
++          rainCover: Boolean(input?.rainCover),
++          checkRisk: Math.round(clamp(Number(input?.checkRisk) || 0, 0, 5)),
++          note: trimText(input?.note || '玩家自建出行载具', 80),
++        };
++        store.customVehicles.push(created);
++        store.activeVehicleId = id;
++      });
++      return created;
++    },
++    removeCustomVehicle: vehicleId => mutateWorld(store => {
++      const list = Array.isArray(store.customVehicles) ? store.customVehicles : [];
++      const next = list.filter(v => v.id !== vehicleId);
++      if (next.length === list.length) throw new Error('未找到该自建载具');
++      store.customVehicles = next;
++      if (store.activeVehicleId === vehicleId) store.activeVehicleId = 'ebike_mod';
+     }),
+     assignStaff: ({ propertyId, propertyName, girlId, girlName, role = '店长' }) => mutateWorld(store => {
+       const pid = trimText(propertyId, 48);
