@@ -1,0 +1,13 @@
+--- a/scripts/金河县 · Zod.js
++++ b/scripts/金河县 · Zod.js
+@@ -2329,7 +2329,9 @@
+   const place = Object.hasOwn(countyPlaces, id) ? countyPlaces[id] : null;
+   const moved = id !== before.scene.location_id;
+   if (moved && state.scene.spot === before.scene.spot) delete state.scene.spot;
+-  const name = moved && state.scene.location_name === before.scene.location_name ? '' : shortFact(state.scene.location_name);
++  const prevPlace = Object.hasOwn(countyPlaces, before.scene.location_id) ? countyPlaces[before.scene.location_id] : null;
++  const staleName = moved && state.scene.location_name === before.scene.location_name && (Boolean(prevPlace) || before.scene.location_name === before.scene.location_id);
++  const name = staleName ? '' : shortFact(state.scene.location_name);
+   state.scene.location_name = place?.name ?? (name || id);
+   state.scene.zone_id = place?.zone ||
+     (countyZones.has(request.zone_id) ? request.zone_id :
