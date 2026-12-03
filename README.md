@@ -18,7 +18,8 @@
 ## 零侵入扩展（全版本通用，推荐安装）
 
 - **[integrations/jinhe-phone-settings-sync/](integrations/jinhe-phone-settings-sync/README.md)**（SillyTavern 用户扩展，无需改动角色卡）：
-  - **跨浏览器 / 跨设备同步**：将 `jinhe-phone-*` 通用设置（主题、外观、生图预设、TTS 音色、自定义地点、主设置、朋友圈数等）自动同步至酒馆服务端，换浏览器或 Mac/手机远程连接不再丢失。
+  - **显式白名单 & 方案 A 凭据隔离（v2）**：仅同步外观、主题、壁纸、画风预设、TTS 元数据、自建地点、商城与接口配置（排除聊天归档与敏感凭据）；上传前及启动迁移自动剥离 `key`/`apiKey`/`token` 及 URL 内嵌凭据，仅在本地与服务端端点一致时保留本机设备密钥，并为删除操作写入 tombstone 版本标记防止旧设备上线复活已删数据。
+  - **跨浏览器 / 跨设备同步（含 v4.3 IndexedDB）**：同时监听 `localStorage` 与 `v4.3` `IndexedDB`（`jinhe-phone-storage-v1`）配置变更，自动同步至酒馆服务端。
   - **本机 / 远程 API 自动分档**：`jinhe-phone-api-settings-v1` 按访问来源自动分离为 `local`（本机 `127.0.0.1`/`localhost`）与 `remote`（Tailscale/局域网远程）两套档案，互不覆盖。
   - **悬浮球位置本地隔离**：`jinhe-phone-launch-position-v1` 保留在各设备本地，避免不同屏幕分辨率错位。
   - **自动修复 `v1.8.7+` 酒馆代发报错**：自动向 `iframe[title="金河九号随身机"]` 注入父窗口 `SillyTavern` 与同步钩子，彻底解决「手机自填，由酒馆代发」报“要在酒馆里打开九号机才能用”的问题。
@@ -27,7 +28,7 @@
 
 | 模块 | 改动 |
 | --- | --- |
-| `v4.3` 适配要点 | 官方 `v4.3` 已正式将 `县城生态引擎` 升级为 `宇宙内核` + `记忆与控制台`，并在 `九号随身机` 内置「记忆本」与 GTA 战术地图，同时合入了 `selectedPresets` `Set` 修复、`Zod` 暗线 5 轮防卡死清理以及 `[mvu_update]` 的 `vibe_note`/`thread` 规则。本版适配保留 `phoneStorage` 异步小手机互通与全部 `v4.3` 新功能，重放通用酒馆预设 UI、状态栏深灰磨砂 `灵动玻璃` / 午夜蓝冷调 `夜幕玻璃` 等三套主题与折叠按钮，修复 `Zod` 自定义地点移动时英文 ID 覆盖中文地名（`zod.patch`），补充 `[mvu_update]` 情史/债务字段更新规则（`worldbook-mvu.patch`），并在控制台与`宇宙内核`新增**自动复用九号机副 API / 一键填入**及**自建出行载具（同步 GTA 地图）**（`universe.patch`、`memory-console.patch`）。 |
+| `v4.3` 适配要点 | 官方 `v4.3` 已正式将 `县城生态引擎` 升级为 `宇宙内核` + `记忆与控制台`，并在 `九号随身机` 内置「记忆本」与 GTA 战术地图，同时合入了 `selectedPresets` `Set` 修复、`Zod` 暗线 5 轮防卡死清理以及 `[mvu_update]` 的 `vibe_note`/`thread` 规则。本版适配保留 `phoneStorage` 异步小手机互通与全部 `v4.3` 新功能，重放通用酒馆预设 UI 并使「连接测试」与实际四条转发链路严格一致（仅真实注入预设提示词时显示已使用预设），保留状态栏深灰磨砂 `灵动玻璃` / 午夜蓝冷调 `夜幕玻璃` 等三套主题与折叠按钮，修复 `Zod` 自定义地点移动时英文 ID 覆盖中文地名（`zod.patch`），补充 `[mvu_update]` 情史/债务字段更新规则（`worldbook-mvu.patch`），在控制台与`宇宙内核`实现**整套式副 API 切换与换址/删配置缓存失效**、**自建出行载具（同步 GTA 地图）**（`universe.patch`、`memory-console.patch`），并将配套 [sese-phone-1308.js](integrations/sese-phone-1308.js) 升级为支持 `v1.6.4 ~ v4.3` 与同卡双存档隔离。 |
 | `v3.3` 适配要点 | 官方 `v3.3` 已正式内置 `sexual_history` 四分类、`回合资料` `getCachedCountyWorldbook(world)` 缓存、`[mvu_plot]` 深度 1 前缀缓存、`县城生态引擎` 及状态栏 2 楼瘦身（`zod.patch` 不再需要）。本版修复官方 `回合资料` 里 `plotPlan.selectedPresets`（`Set`）直接调 `.some()`/`.flatMap()` 报错的 Bug（`turn.patch`），保留宿主侧 `phoneStorage` 异步互通适配、内嵌页通用「酒馆预设」UI 与测试分支，并在状态栏新增「🔽 折叠角色 / ▶️ 展开角色」开关、地图下拉框对比度修复以及「灵动玻璃（浅色 iOS 风）/ 夜幕玻璃 / 极简曜石」3 套主题。 |
 | 九号机数据库版适配（`v2.0-db`） | 官方新版将小手机存储从 `localStorage` 全量迁入 `IndexedDB`（`jinhe-phone-storage-v1`）：① 宿主侧瑟瑟小手机互通改用 `phoneStorage.getItem` / `setItem`、切换聊天自动 `preparePhoneStorage` 预加载，并在 `updateCache` 写入时递增 `syncArchiveVersion`；② 内嵌页 `importJinheSeseLines` 适配异步 `await save()`；③ 恢复非 `host` 模式下通用「酒馆预设」下拉框；④ `回合资料` 通过 `getWorldbook` 按需读取预设人物 `SFW`/`NSFW` 档案。 |
 | 分类性经历修复（`v2.0`） | 修复 `BodyProfileSchema.sexual_history`（`basic` / `advanced` / `extreme` / `special`）因 `.optional()` 在新角色出场时不存在，导致 AI 输出 `op: "replace"` 被 MVU 静默丢弃、长期显示「未记录」的问题：① 在 `Zod` 中移除 `.optional()`，默认初始化为空字符串字段；② 熟人重逢合并时仅用非空字符串覆盖旧值，防止空串冲掉已有经历。 |
@@ -83,11 +84,11 @@ node scripts/apply.mjs original-card.json preview --world original-world.json
 
 ## 验证
 
-- `v4.3` 适配脚本与正则（`MVU`、`Zod`、`回合资料`、`九号随身机`、`宇宙内核`、`记忆与控制台`、`phoneHtml` 内嵌 `<script>`、`同楼层状态栏` 内嵌 `<script>`）已全部通过 `node --check` 与 Playwright 无头 Edge 冒烟验证（`iosglass` / `glass3d` 主题在深浅双底板 161 项文本 WCAG AA 4.5 零警告），确认九号机新版「记忆本」、GTA 地图、通用预设 UI、副 API 自动复用、自建载具、自定义地点中文名保留及瑟瑟小手机异步互通均正常就位。
+- `v4.3` 适配脚本与正则（`MVU`、`Zod`、`回合资料`、`九号随身机`、`宇宙内核`、`记忆与控制台`、`phoneHtml` 内嵌 `<script>`、`同楼层状态栏` 内嵌 `<script>`）已全部通过 `node --check` 与 Playwright 无头 Edge 冒烟验证（`iosglass` / `glass3d` 主题在深浅双底板 161 项文本 WCAG AA 4.5 零警告），并通过副 API 整套凭据隔离、预设测试链一致性、`sese-phone-1308` 多版本/双存档隔离自动化测试与 Codex 复审；确认九号机新版「记忆本」、GTA 地图、通用预设 UI、自建载具、自定义地点中文名保留及瑟瑟小手机异步互通均正常就位。
 - `v3.3` 补丁脚本与正则（`回合资料`、`九号随身机`、`phoneHtml` 内嵌 `<script>`、`同楼层状态栏` 内嵌 `<script>`）已通过 `node --check` 语法校验，确认在保留官方 `县城生态引擎`、深度 1 `[mvu_plot]`、`回合资料` 缓存与状态栏瘦身的基础上，`selectedPresets` `Set` 转换修复、`phoneStorage` 异步互通、通用「酒馆预设」UI、状态栏折叠角色按钮、深浅色 `<select>` 适配及 3 套新主题（灵动玻璃 / 夜幕玻璃 / 极简曜石）均正常闭环。
 - `v2.0-db` 补丁脚本（`回合资料`、`九号随身机` 及 `phoneHtml` 内嵌 `<script>`）已全部通过 `node --check` 语法校验，确认 `phoneStorage` 异步互通、通用酒馆预设 UI 与 `getWorldbook` 人物档案按需加载闭环正常。
 - `v2.0` 补丁脚本（`MVU`、`Zod`、`回合资料`、`九号随身机`）已全部通过 `node --check` 语法与 PNG CRC32 校验，确认 `sexual_history` 默认结构初始化及熟人重逢非空合并保护正常。
 - `v1.9.4` 补丁脚本（`zod.js`、`turn.js`、`phone.js` 及 `phoneHtml` 内嵌 `<script>`）已全部通过 `node --check` 语法与 `\u003c/script` 闭合转义校验，确认 `unregister-property` 联动撤回、防连点与钱包撤回后背景地图刷新均正常闭环。
 - `v1.9.3` 移植脚本（`zod.js`、`turn.js`、`phone.js` 及内嵌 HTML/JSON 块）与 `scene.date` 跨周日期计算已通过 Node.js 语法与断言测试。
-- `jinhe-phone-settings-sync` 已通过本机/远程 API 分档隔离、共享同步、悬浮球坐标排除与 `iframe` `SillyTavern` 注入单元测试。
+- `jinhe-phone-settings-sync` 已通过白名单过滤、方案 A 密钥字段与 URL 凭据剥离及历史清洗、同端点本地密钥保留、删除 tombstone 防复活、IndexedDB 原子同步与本机/远程 API 分档隔离测试。
 - 合并预览、ComfyUI 生图工作流、选定预设注入、收款失败重试、无限腰力、消息互通与任务提示词输出均已完成验证。

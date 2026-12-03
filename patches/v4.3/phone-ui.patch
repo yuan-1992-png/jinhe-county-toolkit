@@ -1,17 +1,9 @@
 --- a/scripts/phoneHtml.html
 +++ b/scripts/phoneHtml.html
-@@ -6007,14 +6007,15 @@
+@@ -6007,14 +6007,15 @@ function forwardStatusPanel(config) {
        forward==='relay'?'用下面填的地址、密钥和模型，但请求仍交给酒馆后端发出。浏览器不直连远端，可绕开跨域；按 OpenAI 兼容协议代发。':
        '用下面填的地址和密钥，由浏览器直接连。需要该接口允许网页跨域。'}</p>`,
    ];
--  if (forward === 'host') {
--    rows.push(`<label>预设参数<select name="presetMode">${Object.entries({follow:'沿用酒馆当前预设',pick:'选一套酒馆预设',manual:'用手填参数'})
--      .map(([id,label])=>option(id,label,mode)).join('')}</select></label>`);
--    if (mode === 'pick') {
--      rows.push(presets.length
--        ? `<label>酒馆预设<select name="presetName">${option('','选择一套预设',config.presetName||'')}${presets.map(name=>option(name,name,config.presetName||'')).join('')}</select></label>`
--        : `<div class="buttons">${btn('读取酒馆预设列表','forward-presets')}</div><p class="hint">还没读到预设列表。${esc(hostPresetCache.error||'')}</p>`);
--    }
 +  rows.push(`<label>酒馆预设<select name="presetMode">${Object.entries({follow:'沿用酒馆当前预设',pick:'选一套酒馆预设',manual:'用手填参数'})
 +    .map(([id,label])=>option(id,label,mode)).join('')}</select></label>`);
 +  if (mode === 'pick') {
@@ -20,23 +12,70 @@
 +      : `<div class="buttons">${btn('读取酒馆预设列表','forward-presets')}</div><p class="hint">还没读到预设列表。${esc(hostPresetCache.error||'')}</p>`);
 +  }
 +  rows.push('<p class="hint">选一套预设后，手机请求会带上其中已启用的提示词。剧情记忆来源可单独选择。</p>');
-+  if (forward === 'host') {
+   if (forward === 'host') {
+-    rows.push(`<label>预设参数<select name="presetMode">${Object.entries({follow:'沿用酒馆当前预设',pick:'选一套酒馆预设',manual:'用手填参数'})
+-      .map(([id,label])=>option(id,label,mode)).join('')}</select></label>`);
+-    if (mode === 'pick') {
+-      rows.push(presets.length
+-        ? `<label>酒馆预设<select name="presetName">${option('','选择一套预设',config.presetName||'')}${presets.map(name=>option(name,name,config.presetName||'')).join('')}</select></label>`
+-        : `<div class="buttons">${btn('读取酒馆预设列表','forward-presets')}</div><p class="hint">还没读到预设列表。${esc(hostPresetCache.error||'')}</p>`);
+-    }
      rows.push(`<p class="hint">连接状态：${status.ok?esc('可用 · '+status.source+' · '+status.model+
        (status.preset_name?' · 预设 '+status.preset_name:'')):esc(status.reason||'不可用')}</p>`);
      rows.push(`<div class="buttons">${btn('刷新连接状态','forward-refresh')}</div>`);
-@@ -7568,7 +7569,10 @@
+@@ -7566,27 +7567,37 @@ async function handleNetworkButton(button,action) {
+       form.elements.comfyWorkflow.value=text;
+       apiStatus(kind,'已载入酒馆的默认工作流。记得点「保存设置」。',form);
      } else if (action==='chat') {
-       // 按当前转发方式测：酒馆主模型 / 后端转发 / 手机自填代发 / 自填接口，四条路都要真跑一次。
+-      // 按当前转发方式测：酒馆主模型 / 后端转发 / 手机自填代发 / 自填接口，四条路都要真跑一次。
++      // 按当前转发方式与真实聊天同一条请求链测一次；仅实际加载并注入预设提示词时才显示「已使用预设」。
        const route = config.forward || 'tavern';
 -      if (route === 'self') {
-+      if (jinheBridge && config.presetMode==='pick') {
-+        const reply=await jinheBridge.generate('只用一句简短的话回答。',[{role:'user',content:'你好，这是一条连接测试。'}],config);
-+        apiStatus(kind,'连接成功 · 已使用预设 '+config.presetName+'\n'+String(reply).slice(0,180),form);
++      const routeLabel = route === 'self' ? '自填接口连接成功'
++        : route === 'relay' ? '酒馆代发成功'
++        : route === 'host' ? '酒馆后端转发成功'
++        : '酒馆主模型连接成功';
++      if (jinheBridge?.testChat) {
++        const res = await jinheBridge.testChat(config);
++        const presetNote = res?.presetInjected
++          ? ' · 已使用预设 ' + (res.presetName || config.presetName || '')
++          : (config.presetMode === 'pick' ? ' · 已选预设 ' + (config.presetName || '') + '（无已启用提示词，未注入）' : '');
++        apiStatus(kind,`${routeLabel}${presetNote} · ${Math.round(performance.now()-started)} ms\n${String(res?.reply || '').slice(0,180)}`,form);
 +      } else if (route === 'self') {
          const reply=await requestChat(config,'只用一句简短的话回答。',[{role:'user',content:'你好，这是一条连接测试。'}]);
-         apiStatus(kind,`自填接口连接成功 · ${Math.round(performance.now()-started)} ms\n${reply.slice(0,180)}`,form);
+-        apiStatus(kind,`自填接口连接成功 · ${Math.round(performance.now()-started)} ms\n${reply.slice(0,180)}`,form);
++        const presetNote = config.presetMode === 'pick' ? ' · 未连接酒馆，未注入预设' : '';
++        apiStatus(kind,`自填接口连接成功${presetNote} · ${Math.round(performance.now()-started)} ms\n${reply.slice(0,180)}`,form);
        } else if (route === 'relay') {
-@@ -11179,7 +11183,45 @@
+         const prompt='只用一句简短的话回答。', messages=[{role:'user',content:'你好，这是一条连接测试。'}];
+-        const reply=jinheBridge?.generate
+-          ? await jinheBridge.generate(prompt,messages,config)
+-          : await relayChat(prompt,messages,config);
+-        apiStatus(kind,`酒馆代发成功 · ${Math.round(performance.now()-started)} ms\n${reply.slice(0,180)}`,form);
++        const reply=await relayChat(prompt,messages,config);
++        const presetNote = config.presetMode === 'pick' ? ' · 未通过桥接加载酒馆预设' : '';
++        apiStatus(kind,`酒馆代发成功${presetNote} · ${Math.round(performance.now()-started)} ms\n${reply.slice(0,180)}`,form);
+       } else if (route === 'host') {
+         const prompt='只用一句简短的话回答。', messages=[{role:'user',content:'你好，这是一条连接测试。'}];
+-        const reply=jinheBridge?.generate
+-          ? await jinheBridge.generate(prompt,messages,config)
+-          : await hostForwardChat(prompt,messages,await resolvePhoneHostPreset(config));
+-        apiStatus(kind,`酒馆后端转发成功 · ${Math.round(performance.now()-started)} ms\n${reply.slice(0,180)}`,form);
++        const preset=await resolvePhoneHostPreset(config);
++        const injected=config.presetMode==='pick' && Boolean(preset?.promptText?.trim());
++        const effectivePrompt=injected ? withHostPresetPrompts(prompt,preset.promptText,config.presetPromptRole) : prompt;
++        const reply=await hostForwardChat(effectivePrompt,messages,preset);
++        const presetNote = injected ? ' · 已使用预设 ' + config.presetName : '';
++        apiStatus(kind,`酒馆后端转发成功${presetNote} · ${Math.round(performance.now()-started)} ms\n${reply.slice(0,180)}`,form);
+       } else {
+-        if (!jinheBridge) throw Error('酒馆主模型要在酒馆里打开九号机才能测。');
+-        const reply=await jinheBridge.generate('只用一句简短的话回答。',[{role:'user',content:'你好，这是一条连接测试。'}]);
+-        apiStatus(kind,`酒馆主模型连接成功 · ${Math.round(performance.now()-started)} ms\n${String(reply).slice(0,180)}`,form);
++        throw Error('酒馆主模型要在酒馆里打开九号机才能测。');
+       }
+     } else {
+       const prompt='Landscape photograph of a quiet county street in China after rain, two parked electric scooters, everyday lighting, no people';
+@@ -11179,7 +11190,45 @@ function bootPhoneExperience() {
      const focused=document.activeElement?.closest('form');
      if(state===current&&!focused&&!$('modal').open) render();else osSyncIsland();
    };

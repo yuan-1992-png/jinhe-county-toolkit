@@ -1,22 +1,24 @@
 --- a/scripts/金河县 · 记忆与控制台.js
 +++ b/scripts/金河县 · 记忆与控制台.js
-@@ -824,12 +824,91 @@
+@@ -824,12 +824,118 @@
      void idbPut(store.scopeKey, JSON.parse(serialized));
    }
  
--  function loadGlobalApi() {
--    const raw = safeJsonParse(safeLsGet(GLOBAL_API_STORAGE_KEY), {});
--    return {
--      baseUrl: typeof raw?.baseUrl === 'string' ? raw.baseUrl : '',
--      apiKey: typeof raw?.apiKey === 'string' ? raw.apiKey : '',
--      model: typeof raw?.model === 'string' ? raw.model : '',
 +  let cachedPhoneChatApi = null;
++  function normalizeApiBase(rawUrl) {
++    return typeof rawUrl === 'string' ? rawUrl.trim().replace(/\/+$/, '') : '';
++  }
++  function isLocalApiEndpoint(rawUrl) {
++    return /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(normalizeApiBase(rawUrl));
++  }
 +  function extractPhoneChatApi(raw) {
 +    const item = raw && typeof raw === 'object' && Object.hasOwn(raw, 'value') ? raw.value : raw;
 +    const parsed = typeof item === 'string' ? safeJsonParse(item, null) : item;
 +    const c = parsed?.chat && typeof parsed.chat === 'object' ? parsed.chat : null;
 +    if (!c) return null;
-+    const baseUrl = typeof c.base === 'string' ? c.base.trim().replace(/\/+$/, '') : '';
++    const forward = typeof c.forward === 'string' ? c.forward.trim() : '';
++    if (forward && forward !== 'self' && forward !== 'relay') return null;
++    const baseUrl = normalizeApiBase(c.base);
 +    const model = typeof c.model === 'string' ? c.model.trim() : '';
 +    const apiKey = typeof c.key === 'string' ? c.key.trim() : '';
 +    if (!baseUrl && !model && !apiKey) return null;
@@ -65,70 +67,92 @@
 +      }
 +    });
 +  }
++  let phoneApiRefreshSeq = 0;
 +  async function refreshPhoneChatApi() {
++    const seq = ++phoneApiRefreshSeq;
++    const extVerBefore = Number(hostPage.__jinhePhoneChatApiExtVer) || 0;
 +    const idbVal = await readPhoneIdbApi();
-+    const next = extractPhoneChatApi(idbVal)
-+      || extractPhoneChatApi(hostPage.__jinhePhoneChatApi)
-+      || extractPhoneChatApi(safeLsGet('jinhe-phone-api-settings-v1'));
-+    if (next) {
-+      cachedPhoneChatApi = next;
-+      try { hostPage.__jinhePhoneChatApi = { chat: { base: next.baseUrl, model: next.model, key: next.apiKey } }; } catch {}
++    if (seq !== phoneApiRefreshSeq) return cachedPhoneChatApi;
++    const extVerAfter = Number(hostPage.__jinhePhoneChatApiExtVer) || 0;
++    if (extVerAfter !== extVerBefore) {
++      return readPhoneChatApi();
 +    }
-+    return next;
++    const next = extractPhoneChatApi(idbVal)
++      || extractPhoneChatApi(safeLsGet('jinhe-phone-api-settings-v1'));
++    cachedPhoneChatApi = next || null;
++    try {
++      hostPage.__jinhePhoneChatApi = next
++        ? { chat: { forward: 'self', base: next.baseUrl, model: next.model, key: next.apiKey } }
++        : null;
++    } catch {}
++    return cachedPhoneChatApi;
 +  }
 +  function readPhoneChatApi() {
++    if (Object.hasOwn(hostPage, '__jinhePhoneChatApi')) {
++      if (hostPage.__jinhePhoneChatApi === null) {
++        cachedPhoneChatApi = null;
++        return null;
++      }
++      const live = extractPhoneChatApi(hostPage.__jinhePhoneChatApi);
++      cachedPhoneChatApi = live || null;
++      return cachedPhoneChatApi;
++    }
 +    return cachedPhoneChatApi
-+      || extractPhoneChatApi(hostPage.__jinhePhoneChatApi)
 +      || extractPhoneChatApi(safeLsGet('jinhe-phone-api-settings-v1'));
 +  }
 +  void refreshPhoneChatApi().then(() => { try { if (drawerOpen) renderDrawer(); } catch {} });
 +
-+  function loadGlobalApi() {
-+    const raw = safeJsonParse(safeLsGet(GLOBAL_API_STORAGE_KEY), {});
+   function loadGlobalApi() {
+     const raw = safeJsonParse(safeLsGet(GLOBAL_API_STORAGE_KEY), {});
 +    const usePhoneApi = raw?.usePhoneApi !== false;
 +    const phoneApi = usePhoneApi ? readPhoneChatApi() : null;
-+    const ownBase = typeof raw?.baseUrl === 'string' ? raw.baseUrl : '';
-+    const ownKey = typeof raw?.apiKey === 'string' ? raw.apiKey : '';
-+    const ownModel = typeof raw?.model === 'string' ? raw.model : '';
-+    return {
-+      baseUrl: (phoneApi?.baseUrl || ownBase).trim(),
-+      apiKey: (phoneApi?.apiKey || ownKey).trim(),
-+      model: (phoneApi?.model || ownModel).trim(),
++    const ownBase = normalizeApiBase(raw?.baseUrl);
++    const ownKey = typeof raw?.apiKey === 'string' ? raw.apiKey.trim() : '';
++    const ownModel = typeof raw?.model === 'string' ? raw.model.trim() : '';
++    const usePhoneBundle = Boolean(usePhoneApi && phoneApi);
+     return {
+-      baseUrl: typeof raw?.baseUrl === 'string' ? raw.baseUrl : '',
+-      apiKey: typeof raw?.apiKey === 'string' ? raw.apiKey : '',
+-      model: typeof raw?.model === 'string' ? raw.model : '',
++      baseUrl: usePhoneBundle ? phoneApi.baseUrl : ownBase,
++      apiKey: usePhoneBundle ? phoneApi.apiKey : ownKey,
++      model: usePhoneBundle ? phoneApi.model : ownModel,
++      source: usePhoneBundle ? 'phone' : 'own',
 +      usePhoneApi,
        maxTokens: clampInt(raw?.maxTokens, 256, 8192, 1200),
        temperature: Number.isFinite(Number(raw?.temperature))
          ? Math.min(1.5, Math.max(0, Number(raw.temperature)))
-@@ -838,16 +917,19 @@
+@@ -838,16 +944,26 @@
    }
  
    function saveGlobalApi(patch) {
 -    const next = { ...loadGlobalApi(), ...(patch || {}) };
 -    next.baseUrl = String(next.baseUrl || '').trim();
--    next.apiKey = String(next.apiKey || '').trim();
--    next.model = String(next.model || '').trim();
--    next.maxTokens = clampInt(next.maxTokens, 256, 8192, 1200);
--    next.temperature = Number.isFinite(Number(next.temperature))
--      ? Math.min(1.5, Math.max(0, Number(next.temperature)))
--      : 0.3;
--    safeLsSet(GLOBAL_API_STORAGE_KEY, JSON.stringify(next));
--    return next;
 +    const raw = safeJsonParse(safeLsGet(GLOBAL_API_STORAGE_KEY), {});
 +    const base = raw && typeof raw === 'object' ? raw : {};
++    const prevBase = normalizeApiBase(base.baseUrl);
 +    const next = { ...base, ...(patch || {}) };
-+    next.baseUrl = String(next.baseUrl || '').trim();
-+    next.apiKey = String(next.apiKey || '').trim();
-+    next.model = String(next.model || '').trim();
++    next.baseUrl = normalizeApiBase(next.baseUrl);
++    const baseChanged = Object.hasOwn(patch || {}, 'baseUrl') && next.baseUrl !== prevBase;
++    if (baseChanged && !Object.hasOwn(patch || {}, 'apiKey')) {
++      next.apiKey = '';
++    } else if (!next.baseUrl) {
++      next.apiKey = '';
++    }
+     next.apiKey = String(next.apiKey || '').trim();
+     next.model = String(next.model || '').trim();
 +    next.usePhoneApi = next.usePhoneApi !== false;
-+    next.maxTokens = clampInt(next.maxTokens, 256, 8192, 1200);
-+    next.temperature = Number.isFinite(Number(next.temperature))
-+      ? Math.min(1.5, Math.max(0, Number(next.temperature)))
-+      : 0.3;
-+    safeLsSet(GLOBAL_API_STORAGE_KEY, JSON.stringify(next));
+     next.maxTokens = clampInt(next.maxTokens, 256, 8192, 1200);
+     next.temperature = Number.isFinite(Number(next.temperature))
+       ? Math.min(1.5, Math.max(0, Number(next.temperature)))
+       : 0.3;
+     safeLsSet(GLOBAL_API_STORAGE_KEY, JSON.stringify(next));
+-    return next;
 +    return loadGlobalApi();
    }
  
    // ----------------------------- 文本清洗 -----------------------------
-@@ -1190,6 +1272,7 @@
+@@ -1190,10 +1306,16 @@
  
    async function callSummaryModel(store, sysPrompt, userPrompt) {
      if (store.settings.provider === 'custom') {
@@ -136,7 +160,16 @@
        const api = loadGlobalApi();
        if (!api.baseUrl || !api.model) {
          throw new Error('请先在「设置与诊断」填写独立副 API 的地址和模型名称');
-@@ -1781,7 +1864,17 @@
+       }
++      if (!api.apiKey && !isLocalApiEndpoint(api.baseUrl)) {
++        throw new Error(api.source === 'phone'
++          ? '当前已启用复用九号机副 API，但未读取到密钥（请在九号机勾选「记住密钥」，或取消复用后在控制台单独填写）'
++          : '请先在「设置与诊断」填写副 API 的 API Key');
++      }
+       const endpoint = normalizeOpenAiEndpoint(api.baseUrl);
+       const headers = { 'Content-Type': 'application/json' };
+       if (api.apiKey) headers.Authorization = `Bearer ${api.apiKey}`;
+@@ -1781,7 +1903,17 @@
      }),
      getGlobalApi: () => {
        const api = loadGlobalApi();
@@ -155,7 +188,7 @@
      },
      updateGlobalApi: patch => {
        const saved = saveGlobalApi(patch);
-@@ -1909,6 +2002,7 @@
+@@ -1909,6 +2041,7 @@
        if (tab) activeTab = tab;
        drawerOpen = true;
        renderDrawer();
@@ -163,7 +196,7 @@
      },
      closeDrawer: () => {
        drawerOpen = false;
-@@ -2236,6 +2330,29 @@
+@@ -2236,6 +2369,29 @@
              <div class="jhm-card-title">当前出行载具</div>
              <select class="jhm-select" data-jhm="u-pick-vehicle">${vehOpts}</select>
              ${activeVeh?.note ? `<div class="jhm-meta">${esc(activeVeh.note)}</div>` : ''}
@@ -193,24 +226,21 @@
            </div>
            <div class="jhm-card">
              <div class="jhm-card-title">名下产业派驻经营</div>
-@@ -2571,10 +2688,12 @@
+@@ -2571,10 +2727,12 @@
          })() : ''}
          <form class="jhm-card" data-jhm-form="save-api">
            <div class="jhm-card-title">独立副 API 配置（全局共用，仅浏览器本地保存）</div>
--          <label class="jhm-label">接口地址（Base URL）<input class="jhm-input" name="baseUrl" value="${esc(api.baseUrl)}" placeholder="https://api.deepseek.com"></label>
--          <label class="jhm-label">模型名（Model）<input class="jhm-input" name="model" value="${esc(api.model)}" placeholder="deepseek-chat / gpt-4o-mini"></label>
--          <label class="jhm-label">API Key${api.hasKey ? '（已存 ' + esc(api.apiKeyMasked) + '，留空保持不变）' : ''}<input class="jhm-input" type="password" name="apiKey" value="" placeholder="sk-..."></label>
--          <div class="jhm-row"><button type="submit" class="jhm-btn">保存副 API</button></div>
 +          <label class="jhm-check"><input type="checkbox" name="usePhoneApi" ${api.usePhoneApi !== false ? 'checked' : ''}> 自动复用九号随身机聊天 API（开启后自动共用九号机配置）</label>
 +          ${api.phoneSummary ? `<div class="jhm-meta">九号机已检测到：${esc(api.phoneSummary)}</div>` : '<div class="jhm-meta">提示：若需自动读取九号机密钥，请确保九号机 AI 设置里已勾选「记住密钥」。</div>'}
-+          <label class="jhm-label">接口地址（Base URL）<input class="jhm-input" name="baseUrl" value="${esc(api.baseUrl)}" placeholder="https://api.deepseek.com"></label>
-+          <label class="jhm-label">模型名（Model）<input class="jhm-input" name="model" value="${esc(api.model)}" placeholder="deepseek-chat / gpt-4o-mini"></label>
-+          <label class="jhm-label">API Key${api.hasKey ? '（已存 ' + esc(api.apiKeyMasked) + '，留空保持不变）' : ''}<input class="jhm-input" type="password" name="apiKey" value="" placeholder="sk-..."></label>
+           <label class="jhm-label">接口地址（Base URL）<input class="jhm-input" name="baseUrl" value="${esc(api.baseUrl)}" placeholder="https://api.deepseek.com"></label>
+           <label class="jhm-label">模型名（Model）<input class="jhm-input" name="model" value="${esc(api.model)}" placeholder="deepseek-chat / gpt-4o-mini"></label>
+           <label class="jhm-label">API Key${api.hasKey ? '（已存 ' + esc(api.apiKeyMasked) + '，留空保持不变）' : ''}<input class="jhm-input" type="password" name="apiKey" value="" placeholder="sk-..."></label>
+-          <div class="jhm-row"><button type="submit" class="jhm-btn">保存副 API</button></div>
 +          <div class="jhm-row"><button type="submit" class="jhm-btn jhm-btn-pri">保存副 API</button><button type="button" class="jhm-btn" data-jhm="sync-phone-api">从九号机一键填入</button></div>
          </form>
          <div class="jhm-card">
            <div class="jhm-card-head"><span class="jhm-card-title">注入预算与实时预览</span><span class="jhm-spacer"></span><span class="jhm-meta">共 ${totalDynChars} 字 · ${uSnap?.metrics?.lastInjectMs ?? 0} ms</span></div>
-@@ -2621,6 +2740,33 @@
+@@ -2621,6 +2779,33 @@
          storyMode = 'all';
          return renderDrawer();
        }
@@ -224,7 +254,7 @@
 +          engine.updateGlobalApi({
 +            baseUrl: p.baseUrl,
 +            model: p.model,
-+            ...(p.apiKey ? { apiKey: p.apiKey } : {}),
++            apiKey: p.apiKey || '',
 +            usePhoneApi: true,
 +          });
 +          setStatus(p.apiKey ? '已从九号随身机同步副 API 配置（含 Key）' : '已同步地址和模型（九号机未勾选「记住密钥」，如需在此使用请补填一次 API Key）', 'ok');
@@ -244,19 +274,26 @@
        if (act === 'sync-now') {
          const scope = getChatScope();
          setStatus('正在刷新正文与 MVU 索引…');
-@@ -2986,10 +3132,26 @@
-         const patch = {
-           baseUrl: String(fd.get('baseUrl') || ''),
-           model: String(fd.get('model') || ''),
+@@ -2983,13 +3168,32 @@
+         });
+         setStatus('记忆引擎设置已保存', 'ok');
+       } else if (kind === 'save-api') {
+-        const patch = {
+-          baseUrl: String(fd.get('baseUrl') || ''),
+-          model: String(fd.get('model') || ''),
 -        };
--        const rawKey = String(fd.get('apiKey') || '').trim();
++        const usePhone = Boolean(form.elements.usePhoneApi?.checked);
+         const rawKey = String(fd.get('apiKey') || '').trim();
 -        if (rawKey) patch.apiKey = rawKey;
--        engine.updateGlobalApi(patch);
-+          usePhoneApi: Boolean(form.elements.usePhoneApi?.checked),
-+        };
-+        const rawKey = String(fd.get('apiKey') || '').trim();
-+        if (rawKey) patch.apiKey = rawKey;
-+        engine.updateGlobalApi(patch);
++        const patch = usePhone
++          ? { usePhoneApi: true, ...(rawKey ? { baseUrl: String(fd.get('baseUrl') || ''), model: String(fd.get('model') || ''), apiKey: rawKey } : {}) }
++          : {
++              baseUrl: String(fd.get('baseUrl') || ''),
++              model: String(fd.get('model') || ''),
++              usePhoneApi: false,
++              ...(rawKey ? { apiKey: rawKey } : {}),
++            };
+         engine.updateGlobalApi(patch);
 +      } else if (kind === 'u-add-vehicle') {
 +        const u = getUniverseEngine();
 +        if (u) {

@@ -39,77 +39,139 @@
      for (const mod of getEnabledMods(store)) {
        for (const v of mod.vehicles) {
          map.set(v.id, { ...v, source: mod.manifest.id, modName: mod.manifest.name });
-@@ -1514,14 +1532,49 @@
+@@ -1514,14 +1532,77 @@
    }
  
    // ----------------------------- 可选副 API：异步金河早报 / 贴吧热帖 -----------------------------
--  function readGlobalApiConfig() {
--    const raw = safeJsonParse(safeLsGet(GLOBAL_API_STORAGE_KEY), {});
--    return {
--      baseUrl: typeof raw?.baseUrl === 'string' ? raw.baseUrl.trim().replace(/\/+$/, '') : '',
--      apiKey: typeof raw?.apiKey === 'string' ? raw.apiKey.trim() : '',
--      model: typeof raw?.model === 'string' ? raw.model.trim() : '',
--    };
--  }
 +  let cachedPhoneChatApi = null;
++  function normalizeApiBase(rawUrl) {
++    return typeof rawUrl === 'string' ? rawUrl.trim().replace(/\/+$/, '') : '';
++  }
++  function isLocalApiEndpoint(rawUrl) {
++    return /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(normalizeApiBase(rawUrl));
++  }
 +  function extractPhoneChatApi(raw) {
 +    const item = raw && typeof raw === 'object' && Object.hasOwn(raw, 'value') ? raw.value : raw;
 +    const parsed = typeof item === 'string' ? safeJsonParse(item, null) : item;
 +    const c = parsed?.chat && typeof parsed.chat === 'object' ? parsed.chat : null;
 +    if (!c) return null;
-+    const baseUrl = typeof c.base === 'string' ? c.base.trim().replace(/\/+$/, '') : '';
++    const forward = typeof c.forward === 'string' ? c.forward.trim() : '';
++    if (forward && forward !== 'self' && forward !== 'relay') return null;
++    const baseUrl = normalizeApiBase(c.base);
 +    const model = typeof c.model === 'string' ? c.model.trim() : '';
 +    const apiKey = typeof c.key === 'string' ? c.key.trim() : '';
 +    if (!baseUrl && !model && !apiKey) return null;
 +    return { baseUrl, model, apiKey };
 +  }
++  let phoneApiRefreshSeq = 0;
 +  async function refreshPhoneChatApi() {
++    const seq = ++phoneApiRefreshSeq;
++    const extVerBefore = Number(hostPage.__jinhePhoneChatApiExtVer) || 0;
 +    const idbVal = await readIdbRecordReadonly(PHONE_STORAGE_DB, PHONE_STORAGE_STORE, 'jinhe-phone-api-settings-v1');
-+    const next = extractPhoneChatApi(idbVal)
-+      || extractPhoneChatApi(hostPage.__jinhePhoneChatApi)
-+      || extractPhoneChatApi(safeLsGet('jinhe-phone-api-settings-v1'));
-+    if (next) {
-+      cachedPhoneChatApi = next;
-+      try { hostPage.__jinhePhoneChatApi = { chat: { base: next.baseUrl, model: next.model, key: next.apiKey } }; } catch {}
++    if (seq !== phoneApiRefreshSeq) return cachedPhoneChatApi;
++    const extVerAfter = Number(hostPage.__jinhePhoneChatApiExtVer) || 0;
++    if (extVerAfter !== extVerBefore) {
++      return readPhoneChatApi();
 +    }
-+    return next;
++    const next = extractPhoneChatApi(idbVal)
++      || extractPhoneChatApi(safeLsGet('jinhe-phone-api-settings-v1'));
++    cachedPhoneChatApi = next || null;
++    try {
++      hostPage.__jinhePhoneChatApi = next
++        ? { chat: { forward: 'self', base: next.baseUrl, model: next.model, key: next.apiKey } }
++        : null;
++    } catch {}
++    return cachedPhoneChatApi;
 +  }
 +  function readPhoneChatApi() {
++    if (Object.hasOwn(hostPage, '__jinhePhoneChatApi')) {
++      if (hostPage.__jinhePhoneChatApi === null) {
++        cachedPhoneChatApi = null;
++        return null;
++      }
++      const live = extractPhoneChatApi(hostPage.__jinhePhoneChatApi);
++      cachedPhoneChatApi = live || null;
++      return cachedPhoneChatApi;
++    }
 +    return cachedPhoneChatApi
-+      || extractPhoneChatApi(hostPage.__jinhePhoneChatApi)
 +      || extractPhoneChatApi(safeLsGet('jinhe-phone-api-settings-v1'));
 +  }
 +
-+  function readGlobalApiConfig() {
-+    const raw = safeJsonParse(safeLsGet(GLOBAL_API_STORAGE_KEY), {});
+   function readGlobalApiConfig() {
+     const raw = safeJsonParse(safeLsGet(GLOBAL_API_STORAGE_KEY), {});
 +    const usePhoneApi = raw?.usePhoneApi !== false;
 +    const phoneApi = usePhoneApi ? readPhoneChatApi() : null;
-+    const ownBase = typeof raw?.baseUrl === 'string' ? raw.baseUrl.trim().replace(/\/+$/, '') : '';
++    const ownBase = normalizeApiBase(raw?.baseUrl);
 +    const ownKey = typeof raw?.apiKey === 'string' ? raw.apiKey.trim() : '';
 +    const ownModel = typeof raw?.model === 'string' ? raw.model.trim() : '';
-+    return {
-+      baseUrl: phoneApi?.baseUrl || ownBase,
-+      apiKey: phoneApi?.apiKey || ownKey,
-+      model: phoneApi?.model || ownModel,
-+    };
-+  }
++    const usePhoneBundle = Boolean(usePhoneApi && phoneApi);
+     return {
+-      baseUrl: typeof raw?.baseUrl === 'string' ? raw.baseUrl.trim().replace(/\/+$/, '') : '',
+-      apiKey: typeof raw?.apiKey === 'string' ? raw.apiKey.trim() : '',
+-      model: typeof raw?.model === 'string' ? raw.model.trim() : '',
++      baseUrl: usePhoneBundle ? phoneApi.baseUrl : ownBase,
++      apiKey: usePhoneBundle ? phoneApi.apiKey : ownKey,
++      model: usePhoneBundle ? phoneApi.model : ownModel,
++      source: usePhoneBundle ? 'phone' : 'own',
++      usePhoneApi,
+     };
+   }
 +  void refreshPhoneChatApi().then(() => { try { notifyListeners(); } catch {} });
  
    function normalizeOpenAiEndpoint(rawBase) {
      let url;
-@@ -1608,6 +1661,7 @@
+@@ -1546,7 +1627,7 @@
+ 
+   function hasValidGlobalApiConfig() {
+     const cfg = readGlobalApiConfig();
+-    return Boolean(cfg.baseUrl && cfg.apiKey && cfg.model);
++    return Boolean(cfg.baseUrl && cfg.model && (cfg.apiKey || isLocalApiEndpoint(cfg.baseUrl)));
+   }
+ 
+   function buildGazettePromptFacts(store, stat) {
+@@ -1608,11 +1689,20 @@
        return { ok: false, error: '早报正在后台生成中，请稍候片刻' };
      }
      const store = requireActiveWorld();
 +    await refreshPhoneChatApi();
      const cfg = readGlobalApiConfig();
-     if (!cfg.baseUrl || !cfg.apiKey || !cfg.model) {
+-    if (!cfg.baseUrl || !cfg.apiKey || !cfg.model) {
++    if (!cfg.baseUrl || !cfg.model) {
        return {
-@@ -2841,6 +2895,35 @@
-       const avail = getAvailableVehicles(store);
+         ok: false,
+-        error: '尚未配置独立副 API（请先在「设置与诊断」页填写 Base URL、模型名与 API Key）',
++        error: '尚未配置独立副 API（请先在「设置与诊断」页填写 Base URL 与模型名）',
++      };
++    }
++    if (!cfg.apiKey && !isLocalApiEndpoint(cfg.baseUrl)) {
++      return {
++        ok: false,
++        error: cfg.source === 'phone'
++          ? '当前已启用复用九号机副 API，但未读取到密钥（请在九号机勾选「记住密钥」，或取消复用后单独填写）'
++          : '尚未配置独立副 API 的 API Key（请先在「设置与诊断」页补填）',
+       };
+     }
+ 
+@@ -1633,12 +1723,11 @@
+ 
+     isGazetteGenerating = true;
+     try {
++      const fetchHeaders = { 'Content-Type': 'application/json' };
++      if (cfg.apiKey) fetchHeaders.Authorization = `Bearer ${cfg.apiKey}`;
+       const fetchOpts = {
+         method: 'POST',
+-        headers: {
+-          'Content-Type': 'application/json',
+-          Authorization: `Bearer ${cfg.apiKey}`,
+-        },
++        headers: fetchHeaders,
+         body: JSON.stringify({
+           model: cfg.model,
+           temperature: 0.7,
+@@ -2842,6 +2931,35 @@
        if (!avail.some(v => v.id === vehicleId)) throw new Error('未找到指定的载具');
        store.activeVehicleId = vehicleId;
-+    }),
+     }),
 +    addCustomVehicle: input => {
 +      let created = null;
 +      mutateWorld(store => {
@@ -138,6 +200,7 @@
 +      if (next.length === list.length) throw new Error('未找到该自建载具');
 +      store.customVehicles = next;
 +      if (store.activeVehicleId === vehicleId) store.activeVehicleId = 'ebike_mod';
-     }),
++    }),
      assignStaff: ({ propertyId, propertyName, girlId, girlName, role = '店长' }) => mutateWorld(store => {
        const pid = trimText(propertyId, 48);
+       const pname = trimText(propertyName || pid, 40);

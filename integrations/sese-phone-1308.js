@@ -1,12 +1,16 @@
-const jinheSeseAvatar = '金河县的精神小妹们v1.6.4 · 九号随身机.png';
+function isSupportedJinheAvatar(name) {
+    if (typeof name !== 'string' || !name) return false;
+    return /^金河县的精神小妹们v\d+(?:\.\d+)*(?:[^/\\]*)\s*·\s*九号随身机(?:[^/\\]*)\.png$/i.test(name.trim());
+}
 const jinheSeseApi = (() => {
     const host = (0, v.NP)();
     const contacts = n(8233);
 
     function current(scope) {
         const ctx = host.SillyTavern?.getContext?.();
-        if (!scope?.chat || ctx?.groupId || ctx?.chatId !== scope.chat || scope.character !== jinheSeseAvatar ||
-            ctx.characters?.[ctx.characterId]?.avatar !== jinheSeseAvatar) return false;
+        const activeAvatar = ctx?.characters?.[ctx?.characterId]?.avatar;
+        if (!scope?.chat || ctx?.groupId || ctx?.chatId !== scope.chat ||
+            !isSupportedJinheAvatar(scope.character) || scope.character !== activeAvatar) return false;
         const storage = ctx.chatMetadata?.unifiedStatusbar?.storageId;
         return typeof storage === 'string' && storage && k.storageId === storage &&
             ['ready', 'uninitialized'].includes(k.state);

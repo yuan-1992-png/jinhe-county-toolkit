@@ -1,6 +1,31 @@
 --- a/scripts/金河县 · 九号随身机.host.js
 +++ b/scripts/金河县 · 九号随身机.host.js
-@@ -711,6 +711,7 @@
+@@ -708,9 +708,32 @@ function createJinhePhoneStorage(page, notifyError) {
+     return copies;
+   }
+ 
++  function syncExternalStorage(key, value) {
++    try { page.__JINHE_PHONE_SYNC__?.onStorageWrite?.(key, value); } catch {}
++    if (key === 'jinhe-phone-api-settings-v1') {
++      try {
++        page.__jinhePhoneChatApiExtVer = (Number(page.__jinhePhoneChatApiExtVer) || 0) + 1;
++        if (value === null || value === undefined) {
++          page.__jinhePhoneChatApi = null;
++        } else {
++          const parsed = typeof value === 'string' ? JSON.parse(value) : value;
++          const c = parsed?.chat && typeof parsed.chat === 'object' ? parsed.chat : null;
++          const fwd = typeof c?.forward === 'string' ? c.forward.trim() : '';
++          page.__jinhePhoneChatApi = (c && (!fwd || fwd === 'self' || fwd === 'relay'))
++            ? { chat: { forward: fwd || 'self', base: String(c.base || '').trim(), model: String(c.model || '').trim(), key: String(c.key || '').trim() } }
++            : null;
++        }
++      } catch {
++        page.__jinhePhoneChatApiExtVer = (Number(page.__jinhePhoneChatApiExtVer) || 0) + 1;
++        page.__jinhePhoneChatApi = null;
++      }
++    }
++  }
++
    function updateCache(key, value) {
      if (value === null) cache.delete(key);
      else cache.set(key, value);
@@ -8,7 +33,15 @@
    }
  
    async function hydrate(scope, legacy, character) {
-@@ -882,6 +883,216 @@
+@@ -829,6 +852,7 @@ function createJinhePhoneStorage(page, notifyError) {
+         }, key.includes(':pending-payment:') || key.startsWith('jinhe-market-wallet-pending:'));
+         written = true;
+         if (pending.get(key)?.task === task) updateCache(key, value);
++        syncExternalStorage(key, value);
+         return value;
+       } finally {
+         for (const changed of loading) changed.add(key);
+@@ -882,6 +906,216 @@ async function preparePhoneStorage(scope) {
    if(scope)await flushPhoneLetters(scope);
  }
  
@@ -225,7 +258,127 @@
  function phoneStoryScope() {
    const chat=currentChat(),ctx=SillyTavern.getContext();
    const character=ctx.characters?.[ctx.characterId];
-@@ -2498,6 +2709,7 @@
+@@ -1593,45 +1827,74 @@ function hostPlayerIdentity() {
+     return '';
+   }
+ }
+-async function phoneGenerate(system,messages,config,signal,generationId,memoryScope) {
++async function resolvePhonePromptWithPreset(prompt, config = {}) {
++  const mode = config?.presetMode || 'follow';
++  const wantsPrompt = mode === 'pick' || config?.includePresetPrompts === true;
++  if (!wantsPrompt) return { prompt, preset: null, injected: false, presetName: '' };
++  let preset = null;
++  try {
++    preset = await resolvePhoneHostPreset(config);
++  } catch (error) {
++    if (mode === 'pick') throw error;
++    return { prompt, preset: null, injected: false, presetName: '' };
++  }
++  const hasPromptText = typeof preset?.promptText === 'string' && preset.promptText.trim().length > 0;
++  return {
++    prompt: hasPromptText ? withHostPresetPrompts(prompt, preset.promptText, config.presetPromptRole) : prompt,
++    preset,
++    injected: hasPromptText,
++    presetName: config?.presetName || preset?.name || '',
++  };
++}
++
++async function phoneGenerateDetailed(system,messages,config,signal,generationId,memoryScope) {
+   if(generationActive)throw Error('主聊天正在生成，稍后再试。');
+   signal?.throwIfAborted();
+   const identityPrompt=withPlayerIdentity(system,hostPlayerIdentity());
+   const prompt=memoryScope?withPhoneStorySummary(identityPrompt,readPhoneSummaryForScope(memoryScope)):identityPrompt;
+-  // 手机设置里选了「自填接口」，这条也按自填走。
++  const resolvedPrompt=await resolvePhonePromptWithPreset(prompt,config);
++  const effectivePrompt=resolvedPrompt.prompt;
++  let reply;
++  // 手机设置里选了「自填接口」，这条也按自填走（保留预设提示词注入结果）。
+   if(config?.forward==='self'){
+     if(!config.base&&!config.key)throw Error('九号机还没填接口地址或密钥。');
+-    return requestChat(config,prompt,messages,signal);
+-  }
+-  if(!config?.forward&&config?.live)return requestChat(config,prompt,messages,signal);
+-  // 手机自填、由酒馆代发：地址密钥都在这份配置里，请求交给酒馆后端发出。
+-  if(config?.forward==='relay')return relayChat(prompt,messages,config,signal);
+-  nativePhoneRequests++;
+-  const stop=()=>{if (generationId&&typeof stopGenerationById==='function') stopGenerationById(generationId);};
+-  signal?.addEventListener('abort',stop,{once:true});
+-  try {
+-    // 选了「酒馆后端转发」就交给后端代发，用酒馆已配好的连接与密钥；
+-    // 其余情况仍用酒馆主模型（原有方式）。
+-    if(config?.forward==='host'){
+-      const preset=await resolvePhoneHostPreset(config);
+-      const effectivePrompt=config.includePresetPrompts&&preset?.promptText
+-        ? withHostPresetPrompts(prompt,preset.promptText,config.presetPromptRole)
+-        : prompt;
+-      return await hostForwardChat(effectivePrompt,messages,preset,signal);
+-    }
+-    let effectivePrompt=prompt;
+-    if(config?.includePresetPrompts){
+-      const preset=await resolvePhoneHostPreset(config).catch(()=>null);
+-      if(preset?.promptText) effectivePrompt=withHostPresetPrompts(prompt,preset.promptText,config.presetPromptRole);
++    reply = await requestChat(config,effectivePrompt,messages,signal);
++  } else if(!config?.forward&&config?.live){
++    reply = await requestChat(config,effectivePrompt,messages,signal);
++  } else if(config?.forward==='relay'){
++    // 手机自填、由酒馆代发：提示词已统一注入，传给 relayChat 时关闭二次注入，采样参数仍按 config.relayPreset 生效。
++    reply = await relayChat(effectivePrompt,messages,{...config,includePresetPrompts:false},signal);
++  } else {
++    nativePhoneRequests++;
++    const stop=()=>{if (generationId&&typeof stopGenerationById==='function') stopGenerationById(generationId);};
++    signal?.addEventListener('abort',stop,{once:true});
++    try {
++      // 选了「酒馆后端转发」就交给后端代发，用酒馆已配好的连接与密钥；
++      // 其余情况仍用酒馆主模型（原有方式）。
++      if(config?.forward==='host'){
++        const preset=resolvedPrompt.preset || await resolvePhoneHostPreset(config);
++        reply = await hostForwardChat(effectivePrompt,messages,preset,signal);
++      } else {
++        const result=await generateRaw({ordered_prompts:[{role:'system',content:effectivePrompt},...structuredClone(phoneRequestMessages(messages))],
++          should_stream:false,should_silence:true,max_chat_history:0,...(generationId?{generation_id:generationId}:{})});
++        signal?.throwIfAborted();
++        reply = readPhoneReply(result,'酒馆模型没有返回文字。');
++      }
++    } finally {
++      signal?.removeEventListener('abort',stop);
++      nativePhoneRequests--;
+     }
+-    const result=await generateRaw({ordered_prompts:[{role:'system',content:effectivePrompt},...structuredClone(phoneRequestMessages(messages))],
+-      should_stream:false,should_silence:true,max_chat_history:0,...(generationId?{generation_id:generationId}:{})});
+-    signal?.throwIfAborted();
+-    return readPhoneReply(result,'酒馆模型没有返回文字。');
+-  } finally {
+-    signal?.removeEventListener('abort',stop);
+-    nativePhoneRequests--;
+   }
++  return {
++    reply,
++    presetInjected: resolvedPrompt.injected,
++    presetName: resolvedPrompt.presetName,
++  };
++}
++
++async function phoneGenerate(system,messages,config,signal,generationId,memoryScope) {
++  const res = await phoneGenerateDetailed(system,messages,config,signal,generationId,memoryScope);
++  return res.reply;
+ }
+ function runPhoneOperation(scope,id,generate) {
+   if (!id) return generate();
+@@ -2213,6 +2476,13 @@ function draftFrame(snapshot) {
+       return runPhoneOperation(scope,id,(signal,generationId)=>
+         phoneGenerate(String(system),structuredClone(messages),structuredClone(config||{live:false}),signal,generationId,
+           includeMemory===true?scope:null));
++    },
++    testChat:async(config)=>{
++      if (iframe!==activeFrame||currentChat()!==frameChat) throw Error('聊天已切换。');
++      if (generationActive) throw Error('主聊天正在生成，请稍后再测试。');
++      return runPhoneOperation(scope,null,(signal,generationId)=>
++        phoneGenerateDetailed('只用一句简短的话回答。',[{role:'user',content:'你好，这是一条连接测试。'}],
++          structuredClone(config||{live:false}),signal,generationId,null));
+     }
+   };
+   iframe.srcdoc=phoneHtml;
+@@ -2498,6 +2768,7 @@ function bindDrag() {
  function destroy() {
    if (disposed) return;
    clearPhoneStoryPrompt();
@@ -233,7 +386,7 @@
    window.clearTimeout(inboxTimer);
    disposed=true;close(true);shell.remove();
    for (const sub of subscriptions) sub?.stop?.();
-@@ -2549,7 +2761,8 @@
+@@ -2549,7 +2820,8 @@ $(async()=>{
    hostPage.visualViewport?.addEventListener('resize',fitDrawer);
    hostPage.visualViewport?.addEventListener('scroll',fitDrawer);
    on(getButtonEvent(title),open);
