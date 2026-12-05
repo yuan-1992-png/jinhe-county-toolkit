@@ -37,7 +37,7 @@ const CREDENTIAL_JSON_KEYS = new Set([
 ]);
 
 const SECRET_FIELD_RE = /^(?:key|apiKey|api_key|token|accessToken|secret|password|authorization|remember|rememberKey)$/i;
-const URL_FIELD_RE = /^(?:base|baseUrl|base_url|url|endpoint|reverse_proxy|reverseProxy)$/i;
+const URL_FIELD_RE = /(?:url|uri|endpoint)$|^(?:base|reverse_proxy|reverseProxy)$/i;
 const URL_SENSITIVE_PARAM_RE = /(?:key|token|secret|auth|pass|pwd|sig|credential|bearer)/i;
 const MAX_VALUE_CHARS = 512 * 1024; // 512 KB safety cap per key
 
@@ -69,6 +69,7 @@ function sanitizeUrlForServer(raw) {
     if (!trimmed) return '';
     try {
         const parsed = new URL(trimmed);
+        if (!['https:', 'http:'].includes(parsed.protocol) || !parsed.hostname) return '';
         parsed.username = '';
         parsed.password = '';
         parsed.hash = '';
@@ -79,35 +80,29 @@ function sanitizeUrlForServer(raw) {
         }
         return parsed.toString().replace(/\/+$/, '');
     } catch {
-        return trimmed.replace(/^(https?:\/\/)[^/@]+@/i, '$1').split('#')[0].replace(/\/+$/, '');
+        return '';
     }
 }
 
-function publishPhoneChatApiCache(value) {
+let publishedRevision;
+function publishPhoneChatApiCache(value, stamp) {
+    let next = null;
     try {
-        const nextVer = (Number(globalThis.__jinhePhoneChatApiExtVer) || 0) + 1;
-        globalThis.__jinhePhoneChatApiExtVer = nextVer;
-        if (value === null || value === undefined) {
-            globalThis.__jinhePhoneChatApi = null;
-            return;
-        }
         const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-        const c = parsed?.chat && typeof parsed.chat === 'object' ? parsed.chat : null;
-        const fwd = typeof c?.forward === 'string' ? c.forward.trim() : '';
-        if (!c || (fwd && fwd !== 'self' && fwd !== 'relay')) {
-            globalThis.__jinhePhoneChatApi = null;
-            return;
+        const c = parsed?.chat;
+        const forward = typeof c?.forward === 'string' ? c.forward.trim() : '';
+        if (c && (!forward || forward === 'self' || forward === 'relay')) {
+            const base = normalizeBaseUrl(c.base);
+            const model = typeof c.model === 'string' ? c.model.trim() : '';
+            const key = typeof c.key === 'string' ? c.key.trim() : '';
+            if (base || model || key) next = { chat: { forward: forward || 'self', base, model, key } };
         }
-        const base = normalizeBaseUrl(c.base);
-        const model = typeof c.model === 'string' ? c.model.trim() : '';
-        const key = typeof c.key === 'string' ? c.key.trim() : '';
-        globalThis.__jinhePhoneChatApi = (base || model || key)
-            ? { chat: { forward: fwd || 'self', base, model, key } }
-            : null;
-    } catch {
-        globalThis.__jinhePhoneChatApiExtVer = (Number(globalThis.__jinhePhoneChatApiExtVer) || 0) + 1;
-        globalThis.__jinhePhoneChatApi = null;
-    }
+    } catch {}
+    const version = JSON.stringify(stamp);
+    if (version === publishedRevision && JSON.stringify(globalThis.__jinhePhoneChatApi) === JSON.stringify(next)) return;
+    globalThis.__jinhePhoneChatApi = next;
+    globalThis.__jinhePhoneChatApiExtVer = (Number(globalThis.__jinhePhoneChatApiExtVer) || 0) + 1;
+    publishedRevision = version;
 }
 
 function stripSecretsDeep(node) {
@@ -120,8 +115,9 @@ function stripSecretsDeep(node) {
     const out = {};
     for (const [k, v] of Object.entries(node)) {
         if (SECRET_FIELD_RE.test(k)) continue;
-        if (URL_FIELD_RE.test(k) && typeof v === 'string') {
-            out[k] = sanitizeUrlForServer(v);
+        if (URL_FIELD_RE.test(k)) {
+            const url = sanitizeUrlForServer(v);
+            if (url) out[k] = url;
             continue;
         }
         out[k] = stripSecretsDeep(v);
@@ -134,10 +130,10 @@ function sanitizeValueForServer(key, strVal) {
     if (!CREDENTIAL_JSON_KEYS.has(key)) return raw;
     try {
         const parsed = JSON.parse(raw);
-        if (!parsed || typeof parsed !== 'object') return raw;
+        if (!parsed || typeof parsed !== 'object') return null;
         return JSON.stringify(stripSecretsDeep(parsed));
     } catch {
-        return raw;
+        return null;
     }
 }
 
@@ -148,7 +144,7 @@ function mergeLocalSecretsIntoSection(serverSection, localSection, rememberField
     const pickEndpoint = sec => sec.base ?? sec.baseUrl ?? sec.base_url ?? sec.url ?? sec.endpoint ?? sec.reverse_proxy ?? sec.reverseProxy ?? '';
     const serverBase = sanitizeUrlForServer(pickEndpoint(serverSection));
     const localBase = sanitizeUrlForServer(pickEndpoint(localSection));
-    const sameProviderDefault = !serverBase && !localBase &&
+    const sameProviderDefault = !pickEndpoint(serverSection) && !pickEndpoint(localSection) &&
         typeof serverSection.provider === 'string' && serverSection.provider &&
         serverSection.provider === localSection.provider;
     if ((serverBase && serverBase === localBase) || sameProviderDefault) {
@@ -217,31 +213,30 @@ function getContext() {
     return globalThis.SillyTavern?.getContext?.() || null;
 }
 
+const unsavedLsStamps = new Map();
 function loadLocalMeta() {
+    let meta = {};
     try {
         const raw = globalThis.localStorage?.getItem(META_STORAGE_KEY);
         const parsed = raw ? JSON.parse(raw) : null;
-        return parsed && typeof parsed === 'object' ? parsed : {};
-    } catch {
-        return {};
+        if (parsed && typeof parsed === 'object') meta = parsed;
+    } catch {}
+    for (const [key, stamp] of unsavedLsStamps) {
+        if (meta[key]?.source !== 'idb' && timestamp(meta[key]) < stamp.updatedAt) meta[key] = stamp;
+        else unsavedLsStamps.delete(key);
     }
+    return meta;
 }
 
 function saveLocalMeta(meta) {
     try {
         globalThis.localStorage?.setItem(META_STORAGE_KEY, JSON.stringify(meta));
-    } catch {}
-}
-
-function getLocalTimestamp(key) {
-    const meta = loadLocalMeta();
-    return Number.isFinite(Number(meta[key])) ? Number(meta[key]) : 0;
-}
-
-function setLocalTimestamp(key, ts) {
-    const meta = loadLocalMeta();
-    meta[key] = Number(ts) || Date.now();
-    saveLocalMeta(meta);
+        unsavedLsStamps.clear();
+    } catch {
+        for (const [key, stamp] of Object.entries(meta)) {
+            if (stamp?.source === 'ls') unsavedLsStamps.set(key, stamp);
+        }
+    }
 }
 
 function ensureStore(ctx) {
@@ -289,14 +284,23 @@ function migrateServerStore(store) {
                 changed = true;
                 continue;
             }
-            if (entry.deleted === true) continue;
+            if (entry.deleted === true) {
+                if (Object.hasOwn(entry, 'value')) {
+                    delete entry.value;
+                    changed = true;
+                }
+                continue;
+            }
             if (typeof entry.value !== 'string') {
                 delete bucket[key];
                 changed = true;
                 continue;
             }
             const sanitized = sanitizeValueForServer(key, entry.value);
-            if (sanitized !== entry.value) {
+            if (sanitized === null) {
+                delete bucket[key];
+                changed = true;
+            } else if (sanitized !== entry.value) {
                 entry.value = sanitized;
                 changed = true;
             }
@@ -326,219 +330,396 @@ function scheduleSave(ctx) {
     }, 600);
 }
 
-function withPhoneIdbStore(mode, execute) {
-    return new Promise((resolve) => {
-        try {
-            const factory = globalThis.indexedDB;
-            if (!factory || typeof factory.open !== 'function') return resolve({ ok: false, result: null });
-            const req = factory.open(PHONE_IDB_NAME);
-            let aborted = false;
-            req.onupgradeneeded = (ev) => {
-                // Do not bootstrap a fresh schema before the Nine Phone host script creates it.
-                aborted = true;
-                try { ev?.target?.transaction?.abort(); } catch {}
-                try { req.result?.close?.(); } catch {}
-                resolve({ ok: false, result: null });
-            };
-            req.onsuccess = () => {
-                if (aborted) return;
-                const db = req.result;
-                let settled = false;
-                const finish = (ok, result) => {
-                    if (settled) return;
-                    settled = true;
-                    try { db?.close?.(); } catch {}
-                    resolve({ ok, result });
-                };
-                try {
-                    if (!db?.objectStoreNames?.contains?.(PHONE_IDB_STORE)) return finish(false, null);
-                    const tx = db.transaction(PHONE_IDB_STORE, mode);
-                    let out = null;
-                    tx.oncomplete = () => finish(true, out);
-                    tx.onerror = () => finish(false, null);
-                    tx.onabort = () => finish(false, null);
-                    execute(tx.objectStore(PHONE_IDB_STORE), val => { out = val; }, () => { try { tx.abort(); } catch {} });
-                } catch {
-                    finish(false, null);
+// Saves the server copy now. Used when no local revision could reach disk,
+// so a reload before the debounced save cannot fall back to an older server value.
+async function saveNow(ctx) {
+    if (!ctx) return false;
+    try {
+        if (typeof ctx.saveSettings === 'function') {
+            const result = await ctx.saveSettings();
+            return result !== false;
+        }
+    } catch (err) {
+        console.warn('[jinhe-phone-settings-sync] Immediate settings save failed:', err);
+    }
+    return false;
+}
+
+// These two legacy appearance keys are outside the v4.3 host's shared IDB set.
+// An actual IDB record (or a durable tombstone) still takes precedence.
+const legacyAppearanceKeys = new Set(['jinhe-phone-theme', 'jinhe-phone-wallpaper']);
+const allKeys = [...ALLOWED_SHARED_KEYS, ...ALLOWED_SPLIT_KEYS];
+const apiKey = 'jinhe-phone-api-settings-v1';
+const pendingChanges = new Map();
+const observedIdbKeys = new Set();
+const observedLsKeys = new Set();
+const pageOrigin = globalThis.crypto?.randomUUID?.() || Date.now() + '-' + Math.random();
+let commitSequence = 0;
+const repairKey = key => META_STORAGE_KEY + ':repair:' + key;
+const intentKey = key => META_STORAGE_KEY + ':pending:' + key;
+const timestamp = stamp => Number(stamp?.updatedAt ?? stamp) || 0;
+function readIntent(key) {
+    try { return JSON.parse(globalThis.localStorage.getItem(intentKey(key))); } catch { return null; }
+}
+const stampKey = key => META_STORAGE_KEY + ':' + key;
+const revision = () => Number(globalThis.__jinhePhoneChatApiExtVer) || 0;
+
+function withPhoneStore(execute) {
+    return new Promise((resolve, reject) => {
+        const factory = globalThis.indexedDB;
+        if (!factory) return resolve('legacy');
+        const req = factory.open(PHONE_IDB_NAME);
+        let cancelled = false;
+        req.onblocked = () => { cancelled = true; reject(Error('Phone database blocked')); };
+        req.onerror = () => { cancelled = true; reject(req.error || Error('Phone database unavailable')); };
+        req.onupgradeneeded = ev => {
+            ev.target.transaction.abort();
+            if (!cancelled) resolve('legacy');
+            cancelled = true;
+        };
+        req.onsuccess = () => {
+            const db = req.result;
+            if (cancelled) return db.close();
+            let tx;
+            try {
+                if (!db.objectStoreNames.contains(PHONE_IDB_STORE)) {
+                    db.close();
+                    return resolve('legacy');
                 }
+                tx = db.transaction(PHONE_IDB_STORE, 'readwrite');
+                tx.oncomplete = () => { db.close(); resolve('idb'); };
+                tx.onabort = () => { db.close(); reject(tx.error || Error('Phone transaction aborted')); };
+                execute(tx.objectStore(PHONE_IDB_STORE), tx);
+            } catch (error) {
+                tx?.abort();
+                db.close();
+                reject(error);
+            }
+        };
+    });
+}
+
+function recordString(raw) {
+    const value = raw && typeof raw === 'object' && Object.hasOwn(raw, 'value') ? raw.value : raw;
+    if (typeof value === 'string') return value;
+    try { return JSON.stringify(value); }
+    catch { return undefined; }
+}
+
+function decide(key, raw, stamp, entry, mode, change, legacySecrets) {
+    const localTs = timestamp(stamp);
+    if (entry?.deleted !== true && typeof entry?.value !== 'string') entry = null;
+    const remoteTs = timestamp(entry);
+    const deleted = change ? change.value === null : stamp?.deleted === true;
+    const localRevision = change?.updatedAt ?? localTs;
+    const pull = entry && (mode !== 'push' || entry.deleted) &&
+        (remoteTs >= localRevision || (!change && !localRevision && raw === null));
+    if (pull) {
+        const clean = entry.deleted ? null : sanitizeValueForServer(key, entry.value);
+        if (!entry.deleted && clean === null) return null;
+        return {
+            value: entry.deleted ? null : mergePulledValueWithLocal(key, clean, deleted ? null : raw ?? legacySecrets),
+            updatedAt: remoteTs, origin: entry.origin || 'server',
+        };
+    }
+    const value = deleted ? null : raw;
+    if (value === null && !deleted) return { value: null };
+    const clean = value === null ? null : sanitizeValueForServer(key, value);
+    const updatedAt = change?.updatedAt ?? (mode === 'push'
+        ? Math.max(Date.now(), localTs + 1, remoteTs + 1) : localTs || Date.now());
+    const origin = change?.origin || stamp?.origin || pageOrigin;
+    const server = value === null ? { deleted: true, updatedAt, origin }
+        : clean !== null && clean.length <= MAX_VALUE_CHARS ? { value: clean, updatedAt, origin } : undefined;
+    return { value, updatedAt, origin, server };
+}
+
+// Consume an unfinished commit only while its exact row and revision still own the slot.
+function restoreCommit(records, key, journal, raw, durable, latest) {
+    if (JSON.stringify(durable) !== JSON.stringify(journal.nextStamp) ||
+        (raw === undefined ? null : recordString(raw)) !== journal.value) return [raw, durable];
+    raw = journal.original;
+    durable = journal.durable;
+    if (JSON.stringify(latest) !== journal.previous && timestamp(latest) > timestamp(durable) &&
+        latest?.source !== 'ls' && (raw !== undefined || latest?.deleted)) {
+        if (latest?.deleted) raw = undefined;
+        durable = { ...latest, updatedAt: timestamp(latest), source: 'idb' };
+    }
+    if (raw === undefined) records.delete(key);
+    else records.put(raw, key);
+    if (durable === undefined) records.delete(stampKey(key));
+    else records.put(durable, stampKey(key));
+    return [raw, durable];
+}
+
+async function finishCommits(keys, commitId, invalidated) {
+    if (!keys.size) return;
+    await withPhoneStore(records => {
+        for (const key of keys) {
+            const marker = records.get(repairKey(key));
+            marker.onsuccess = () => {
+                const journal = marker.result;
+                if (journal?.commitId !== commitId) return;
+                records.delete(repairKey(key));
+                if (!invalidated.has(key)) return;
+                const row = records.get(key), stamp = records.get(stampKey(key));
+                stamp.onsuccess = () => restoreCommit(records, key, journal, row.result, stamp.result, loadLocalMeta()[key]);
             };
-            req.onerror = () => resolve({ ok: false, result: null });
-        } catch {
-            resolve({ ok: false, result: null });
         }
     });
 }
 
-function recordLocalChange(ctx, env, key, value, isRemove = false) {
-    if (isHydrating || !shouldSyncKey(key)) return;
+async function coordinate(ctx, env, mode, change, keys = change ? [change.key] : allKeys) {
     const store = ensureStore(ctx);
-    if (!store) return;
+    if (!store) return mode === 'push' ? 0 : false;
+    const invalidated = new Set();
+    const journals = new Set();
+    const commitId = pageOrigin + ':' + ++commitSequence;
+    let retryChange = false;
+    const refreshHost = [];
+    const plans = new Map();
+    let meta;
+    function plan(key, source, raw, durable, legacySecrets) {
+        const migratingDelete = source === 'idb' && change?.source === 'ls' && change.value === null &&
+            raw === null && durable?.updatedAt == null && !durable?.deleted && !durable?.migrated;
+        if (change && (pendingChanges.get(change.source + key) !== change ||
+            (source !== change.source && !migratingDelete) || change.value !== raw)) return;
+        if (!change && pendingChanges.has(source + key)) return;
+        const previous = meta[key];
+        const foreign = source === 'idb' && previous?.source === 'ls' && raw !== null;
+        const stamp = durable?.updatedAt != null || durable?.deleted ? durable : foreign ? undefined : previous;
+        if (change && (timestamp(stamp) > change.updatedAt ||
+            (source === 'ls' && supersedes(readIntent(key), change)))) return;
+        const bucket = getBucket(store, key, env);
+        const decision = decide(key, raw, stamp, bucket[key], mode, change, legacySecrets);
+        if (!decision) return;
+        const nextStamp = decision.updatedAt === undefined ? undefined
+            : { updatedAt: decision.updatedAt, deleted: decision.value === null, source, origin: decision.origin };
+        if (nextStamp && durable?.migrated) nextStamp.migrated = true;
+        const result = { ...decision, source, nextStamp, raw, previous: JSON.stringify(previous),
+            remote: JSON.stringify(bucket[key]), version: revision() };
+        plans.set(key, result);
+        return result;
+    }
 
-    const bucket = getBucket(store, key, env);
-    const now = Date.now();
-    if (isRemove) {
-        const existing = bucket[key];
-        if (!existing || existing.deleted !== true) {
-            bucket[key] = { deleted: true, updatedAt: now };
-            setLocalTimestamp(key, now);
-            scheduleSave(ctx);
+    const authority = new Set();
+    const initialVersion = revision();
+    const database = await withPhoneStore((records, tx) => {
+        const initialMeta = loadLocalMeta();
+        const initialEntries = new Map(keys.map(key => [key, JSON.stringify(getBucket(store, key, env)[key])]));
+        const values = new Map(), stamps = new Map(), unfinished = new Map();
+        let remaining = keys.length * 3;
+        function readRecord(key, id, target) {
+            const req = records.get(id);
+            req.onerror = () => tx.abort();
+            req.onsuccess = () => {
+                target.set(key, req.result);
+                if (--remaining) return;
+                // Decide against one serialized IDB snapshot and update its metadata atomically.
+                meta = loadLocalMeta();
+                for (const k of keys) {
+                    let raw = values.get(k), durable = stamps.get(k);
+                    const prior = unfinished.get(k);
+                    if (prior) {
+                        if (JSON.stringify(meta[k]) !== JSON.stringify(prior.nextStamp)) {
+                            [raw, durable] = restoreCommit(records, k, prior, raw, durable, meta[k]);
+                        }
+                        records.delete(repairKey(k));
+                    }
+                    if (legacyAppearanceKeys.has(k) && raw === undefined && !durable && meta[k]?.source !== 'idb') continue;
+                    const unclaimed = raw === undefined && durable?.updatedAt == null && !durable?.deleted && !durable?.migrated &&
+                        !meta[k]?.deleted;
+                    if (unclaimed && change?.source === 'ls' && change.value !== null) continue;
+                    authority.add(k);
+
+                    if (JSON.stringify(initialMeta[k]) !== JSON.stringify(meta[k]) ||
+                        initialEntries.get(k) !== JSON.stringify(getBucket(store, k, env)[k]) ||
+                        (k === apiKey && revision() !== initialVersion)) {
+                        retryChange = Boolean(change);
+                        continue;
+                    }
+                    const current = raw === undefined ? null : recordString(raw);
+                    // Structured-clone can hold values (e.g. cycles) that are not JSON settings.
+                    if (current === undefined) {
+                        plans.set(k, { source: 'idb', value: null, previous: JSON.stringify(meta[k]),
+                            remote: initialEntries.get(k), version: initialVersion });
+                        continue;
+                    }
+                    const legacySecrets = k === apiKey && raw === undefined && !durable?.deleted && !meta[k]?.deleted
+                        ? globalThis.localStorage.getItem(k) : null;
+                    const p = plan(k, 'idb', current, durable, legacySecrets);
+                    if (!p) continue;
+                    if (p.nextStamp && (current !== p.value || JSON.stringify(durable) !== JSON.stringify(p.nextStamp))) {
+                        // The rollback image commits atomically with the speculative row, even at LS quota.
+                        const journal = { commitId, original: raw, durable, previous: p.previous, nextStamp: p.nextStamp, value: p.value };
+                        records.put(journal, repairKey(k));
+                        journals.add(k);
+                    }
+                    if (current !== p.value) {
+                        if (p.value === null) records.delete(k);
+                        else records.put(p.value, k);
+                    }
+                    if (p.nextStamp && JSON.stringify(durable) !== JSON.stringify(p.nextStamp)) records.put(p.nextStamp, stampKey(k));
+                }
+            };
         }
-        return;
-    }
+        for (const key of keys) {
+            readRecord(key, key, values);
+            readRecord(key, stampKey(key), stamps);
+            readRecord(key, repairKey(key), unfinished);
+        }
+    }).catch(error => {
+        // A confirmed LS owner can record an edit while IDB is unavailable.
+        const owner = change && loadLocalMeta()[change.key]?.source;
+        if (change?.source !== 'ls' || !(owner === 'ls' || (!owner && observedLsKeys.has(change.key)))) throw error;
+        authority.clear();
+        plans.clear();
+        journals.clear();
+        return 'unavailable';
+    });
 
-    const sanitized = sanitizeValueForServer(key, String(value));
-    if (sanitized.length > MAX_VALUE_CHARS) {
-        console.warn(`[jinhe-phone-settings-sync] Skipped oversized key "${key}" (${sanitized.length} chars)`);
-        return;
+    if (database === 'idb' || database === 'legacy') {
+        for (const key of keys) {
+            if (authority.has(key)) {
+                observedIdbKeys.add(key);
+                observedLsKeys.delete(key);
+            } else if (!observedIdbKeys.has(key)) observedLsKeys.add(key);
+        }
     }
-
-    const existing = bucket[key];
-    if (existing && existing.deleted !== true && existing.value === sanitized) {
-        setLocalTimestamp(key, now);
-        return;
+    meta = loadLocalMeta();
+    const currentStore = ensureStore(ctx);
+    let changed = false, count = 0, metaDirty = false;
+    let lsFailed = false;
+    // Classify all committed IDB rows before touching unrelated LS settings.
+    for (const [key, p] of plans) {
+        if (JSON.stringify(meta[key]) !== p.previous || JSON.stringify(getBucket(currentStore, key, env)[key]) !== p.remote ||
+            (key === apiKey && revision() !== p.version) ||
+            (pendingChanges.has('idb' + key) && pendingChanges.get('idb' + key) !== change)) {
+            invalidated.add(key);
+            retryChange = Boolean(change);
+        }
     }
-    bucket[key] = { value: sanitized, updatedAt: now };
-    setLocalTimestamp(key, now);
-    scheduleSave(ctx);
+    for (const key of keys) {
+        if (invalidated.has(key)) continue;
+        if (!authority.has(key)) {
+            // A missing database cannot undo a previously confirmed takeover.
+            if (database === 'legacy' && (meta[key]?.source === 'idb' || observedIdbKeys.has(key) || pendingChanges.has('idb' + key))) continue;
+            if (key === apiKey && revision() !== initialVersion) continue;
+            plan(key, 'ls', globalThis.localStorage.getItem(key));
+        }
+        const p = plans.get(key);
+        const bucket = getBucket(currentStore, key, env);
+        if (!p) continue;
+        if (p.source === 'ls' && p.raw !== p.value) {
+            isHydrating = true;
+            try {
+                if (p.value === null) globalThis.localStorage.removeItem(key);
+                else globalThis.localStorage.setItem(key, p.value);
+            } catch (error) {
+                console.warn('[jinhe-phone-settings-sync] Local setting write failed:', key, error);
+                lsFailed = true;
+                continue;
+            } finally { isHydrating = false; }
+        }
+        if (p.nextStamp && JSON.stringify(p.nextStamp) !== p.previous) {
+            meta[key] = p.nextStamp;
+            metaDirty = true;
+        }
+        if (p.server) {
+            count++;
+            if (JSON.stringify(p.server) !== p.remote) {
+                bucket[key] = p.server;
+                changed = true;
+            }
+        }
+        if (p.source === 'idb' && (mode === 'observe' || p.raw !== p.value || p.previous !== JSON.stringify(p.nextStamp))) refreshHost.push(key);
+        if (key === apiKey) publishPhoneChatApiCache(p.value, p.nextStamp);
+    }
+    if (metaDirty || unsavedLsStamps.size) saveLocalMeta(meta);
+    let urgentFailed = false;
+    const needsSave = migrateServerStore(currentStore) || changed;
+    // A failed immediate save leaves the pending change in memory. Retry even if
+    // its bucket already contains the desired value from the previous attempt.
+    if (change?.source === 'ls' && unsavedLsStamps.get(change.key)?.updatedAt === change.updatedAt) {
+        urgentFailed = !await saveNow(ctx);
+    } else if (needsSave) scheduleSave(ctx);
+    if (refreshHost.length && globalThis.dispatchEvent) {
+        const reads = [];
+        globalThis.dispatchEvent(new CustomEvent('jinhe-phone-storage-commit', {
+            detail: { keys: refreshHost, waitUntil: promise => reads.push(promise) },
+        }));
+        await Promise.allSettled(reads);
+    }
+    await finishCommits(journals, commitId, invalidated);
+    if (invalidated.size) {
+        const retry = [...invalidated].filter(key => plans.get(key).raw !== plans.get(key).value);
+        if (retry.length) await coordinate(ctx, env, 'pull', undefined, retry);
+    }
+    if (retryChange && pendingChanges.get(change.source + change.key) === change) {
+        return coordinate(ctx, env, mode, change, keys);
+    }
+    return mode === 'push' ? count : !lsFailed && !urgentFailed;
 }
 
-function hydrateAndBootstrap(ctx, env) {
-    const store = ensureStore(ctx);
-    const ls = globalThis.localStorage;
-    if (!store || !ls) return false;
+function sameIntent(a, b) {
+    return a && b && a.origin === b.origin && a.updatedAt === b.updatedAt;
+}
 
-    let dirtyServer = migrateServerStore(store);
-    isHydrating = true;
-    try {
-        // 1) Pull server -> localStorage for allowlisted shared keys & current env profile keys
-        const pullBuckets = [store.shared, store.profiles[env]];
-        for (const bucket of pullBuckets) {
-            for (const [key, entry] of Object.entries(bucket)) {
-                if (!shouldSyncKey(key) || !entry || typeof entry !== 'object') continue;
-                const entryTs = Number(entry.updatedAt) || 0;
-                if (entry.deleted === true) {
-                    if (entryTs >= getLocalTimestamp(key)) {
-                        if (ls.getItem(key) !== null) ls.removeItem(key);
-                        setLocalTimestamp(key, entryTs);
-                        if (key === 'jinhe-phone-api-settings-v1') publishPhoneChatApiCache(null);
-                    }
-                    continue;
-                }
-                if (typeof entry.value === 'string') {
-                    const currentLocal = ls.getItem(key);
-                    const merged = mergePulledValueWithLocal(key, entry.value, currentLocal);
-                    if (currentLocal !== merged) {
-                        ls.setItem(key, merged);
-                    }
-                    if (entryTs > getLocalTimestamp(key)) {
-                        setLocalTimestamp(key, entryTs);
-                    }
-                    if (key === 'jinhe-phone-api-settings-v1') publishPhoneChatApiCache(merged);
-                }
-            }
-        }
+function supersedes(candidate, current) {
+    return candidate && (!current || (candidate.updatedAt >= current.updatedAt && !sameIntent(candidate, current)));
+}
 
-        // 2) Seed server from localStorage for allowlisted keys not yet tracked on server (never resurrect tombstones)
-        for (let i = 0; i < ls.length; i++) {
-            const key = ls.key(i);
-            if (!shouldSyncKey(key)) continue;
-            const bucket = getBucket(store, key, env);
-            if (!Object.prototype.hasOwnProperty.call(bucket, key)) {
-                const rawVal = ls.getItem(key);
-                if (typeof rawVal !== 'string') continue;
-                const sanitized = sanitizeValueForServer(key, rawVal);
-                if (sanitized.length <= MAX_VALUE_CHARS) {
-                    const now = Date.now();
-                    bucket[key] = { value: sanitized, updatedAt: now };
-                    setLocalTimestamp(key, now);
-                    dirtyServer = true;
-                }
-            }
-        }
-    } finally {
-        isHydrating = false;
-    }
-
-    if (dirtyServer) {
-        scheduleSave(ctx);
+async function flushChange(ctx, env, change) {
+    const slot = change.source + change.key;
+    if (pendingChanges.get(slot) !== change) return true;
+    if (!await coordinate(ctx, env, 'write', change)) return false;
+    if (pendingChanges.get(slot) !== change) return true;
+    pendingChanges.delete(slot);
+    if (change.source === 'ls' && sameIntent(readIntent(change.key), change)) {
+        try { globalThis.localStorage.removeItem(intentKey(change.key)); } catch {}
     }
     return true;
 }
 
-async function hydrateIndexedDb(ctx, env) {
-    const store = ensureStore(ctx);
-    if (!store) return false;
-
-    const keysToCheck = [...ALLOWED_SHARED_KEYS, ...ALLOWED_SPLIT_KEYS];
-    let dirtyServer = false;
-    let publishedApiUpdate = false;
-    let publishedApiValue = undefined;
-
-    // Perform read, timestamp conflict check, and write/delete atomically inside ONE readwrite transaction
-    const txRes = await withPhoneIdbStore('readwrite', (idbStore, setResult) => {
-        if (!keysToCheck.length) {
-            setResult(true);
-            return;
+function enqueue(ctx, env, mode, change, keys) {
+    const run = async () => {
+        if (change) return flushChange(ctx, env, change);
+        for (const key of keys || allKeys) {
+            const intent = readIntent(key);
+            if (supersedes(intent, pendingChanges.get('ls' + key))) {
+                const value = globalThis.localStorage.getItem(key);
+                if ((value === null) === intent.deleted) pendingChanges.set('ls' + key, { ...intent, key, value, source: 'ls' });
+            }
         }
-        let left = keysToCheck.length;
-        const doneOne = () => {
-            if (--left === 0) setResult(true);
-        };
-        for (const key of keysToCheck) {
-            const req = idbStore.get(key);
-            req.onsuccess = () => {
-                try {
-                    const bucket = getBucket(store, key, env);
-                    const hasServerEntry = Object.prototype.hasOwnProperty.call(bucket, key);
-                    const entry = hasServerEntry ? bucket[key] : null;
-                    const idbRaw = req.result;
-                    const idbStr = (idbRaw !== undefined && idbRaw !== null)
-                        ? (typeof idbRaw === 'string' ? idbRaw : String(idbRaw))
-                        : null;
-                    const localTs = getLocalTimestamp(key);
-
-                    if (entry && entry.deleted === true) {
-                        const entryTs = Number(entry.updatedAt) || 0;
-                        // Re-evaluate inside this readwrite tx: only delete if no newer local write occurred
-                        if (entryTs >= localTs) {
-                            if (idbStr !== null) idbStore.delete(key);
-                            setLocalTimestamp(key, entryTs);
-                            if (key === 'jinhe-phone-api-settings-v1') {
-                                publishedApiUpdate = true;
-                                publishedApiValue = null;
-                            }
-                        }
-                    } else if (entry && typeof entry.value === 'string') {
-                        const entryTs = Number(entry.updatedAt) || 0;
-                        if (entryTs >= localTs || idbStr === null) {
-                            const merged = mergePulledValueWithLocal(key, entry.value, idbStr);
-                            if (idbStr !== merged) idbStore.put(String(merged), key);
-                            if (entryTs > localTs) setLocalTimestamp(key, entryTs);
-                            if (key === 'jinhe-phone-api-settings-v1') {
-                                publishedApiUpdate = true;
-                                publishedApiValue = merged;
-                            }
-                        }
-                    } else if (!hasServerEntry && typeof idbStr === 'string' && idbStr.length > 0) {
-                        const sanitized = sanitizeValueForServer(key, idbStr);
-                        if (sanitized.length <= MAX_VALUE_CHARS) {
-                            const now = Date.now();
-                            bucket[key] = { value: sanitized, updatedAt: now };
-                            setLocalTimestamp(key, now);
-                            dirtyServer = true;
-                        }
-                    }
-                } finally {
-                    doneOne();
-                }
-            };
-            req.onerror = () => doneOne();
+        let pendingFailed = false;
+        for (const pending of [...pendingChanges.values()]) {
+            if (!await flushChange(ctx, env, pending)) pendingFailed = true;
         }
+        const result = await coordinate(ctx, env, mode, undefined, keys);
+        return pendingFailed && mode !== 'push' ? false : result;
+    };
+    idbSyncQueue = idbSyncQueue.then(() => globalThis.navigator?.locks
+        ? globalThis.navigator.locks.request(META_STORAGE_KEY, run) : run()).catch(error => {
+        console.warn('[jinhe-phone-settings-sync]', error);
+        return mode === 'push' ? 0 : false;
     });
+    return idbSyncQueue;
+}
 
-    if (!txRes.ok) return false;
-    if (publishedApiUpdate) publishPhoneChatApiCache(publishedApiValue);
-    if (dirtyServer) scheduleSave(ctx);
+function recordLocalChange(ctx, env, key, value, source, stamp) {
+    if (isHydrating || !shouldSyncKey(key)) return false;
+    source = source === 'idb' ? 'idb' : 'ls';
+    const store = ensureStore(ctx);
+    const updatedAt = stamp?.updatedAt ?? Math.max(Date.now(), timestamp(loadLocalMeta()[key]) + 1,
+        timestamp(pendingChanges.get(source + key)) + 1, timestamp(readIntent(key)) + 1,
+        timestamp(getBucket(store, key, env)[key]) + 1);
+    const change = { key, value, source, updatedAt, origin: stamp?.origin || pageOrigin };
+    pendingChanges.set(source + key, change);
+    if (source === 'ls') {
+        try {
+            globalThis.localStorage.setItem(intentKey(key), JSON.stringify({ updatedAt, origin: change.origin, deleted: value === null }));
+        } catch (error) { console.warn('[jinhe-phone-settings-sync] Pending edit retained in memory:', key, error); }
+    }
+    enqueue(ctx, env, 'write', change);
     return true;
 }
 
@@ -554,7 +735,7 @@ function installStorageHookOnWindow(win, ctx, env) {
             const result = origSetItem.call(this, key, value);
             try {
                 if (this === win.localStorage) {
-                    recordLocalChange(ctx, env, String(key), value, false);
+                    recordLocalChange(ctx, env, String(key), String(value), 'ls');
                 }
             } catch {}
             return result;
@@ -564,7 +745,7 @@ function installStorageHookOnWindow(win, ctx, env) {
             const result = origRemoveItem.call(this, key);
             try {
                 if (this === win.localStorage) {
-                    recordLocalChange(ctx, env, String(key), null, true);
+                    recordLocalChange(ctx, env, String(key), null, 'ls');
                 }
             } catch {}
             return result;
@@ -615,8 +796,10 @@ function installIframeObserver(ctx, env) {
                 if (!node || node.nodeType !== 1) continue;
                 if (node.tagName === 'IFRAME') {
                     patchJinheIframe(node, ctx, env);
-                } else if (typeof node.querySelectorAll === 'function') {
-                    for (const iframe of node.querySelectorAll('iframe')) {
+                } else if (node.childElementCount !== 0) {
+                    // Streaming text and leaf elements never contain frames. Search only the inserted subtree.
+                    const frames = node.getElementsByTagName?.('iframe') ?? node.querySelectorAll?.('iframe') ?? [];
+                    for (const iframe of frames) {
                         patchJinheIframe(iframe, ctx, env);
                     }
                 }
@@ -632,10 +815,16 @@ function installStorageHook(ctx, env) {
     if (typeof globalThis.addEventListener === 'function') {
         globalThis.addEventListener('storage', (ev) => {
             if (!ev || ev.storageArea !== globalThis.localStorage || !ev.key) return;
-            if (ev.newValue === null) {
-                recordLocalChange(ctx, env, ev.key, null, true);
-            } else {
-                recordLocalChange(ctx, env, ev.key, ev.newValue, false);
+            if (ev.key === META_STORAGE_KEY) {
+                let before;
+                try { before = JSON.parse(ev.oldValue || '{}') || {}; } catch { before = {}; }
+                const meta = loadLocalMeta();
+                const keys = allKeys.filter(key => JSON.stringify(meta[key]) !== JSON.stringify(before[key]));
+                if (keys.length) enqueue(ctx, env, 'observe', undefined, keys);
+            } else if (shouldSyncKey(ev.key) && globalThis.localStorage.getItem(ev.key) === ev.newValue) {
+                // A browser storage event has no revision. Only the writer creates an edit.
+                // Its intent/meta event follows; a delayed or repeated data event is a pull.
+                enqueue(ctx, env, 'observe', undefined, [ev.key]);
             }
         });
     }
@@ -646,8 +835,10 @@ function init() {
     const env = detectEnv();
     if (!ctx) return;
 
-    hydrateAndBootstrap(ctx, env);
-    idbSyncQueue = idbSyncQueue.then(() => hydrateIndexedDb(ctx, env)).catch(() => false);
+    const store = ensureStore(ctx);
+    if (!store) return;
+    if (migrateServerStore(store)) scheduleSave(ctx);
+    enqueue(ctx, env, 'pull');
     installStorageHook(ctx, env);
     installIframeObserver(ctx, env);
 
@@ -657,39 +848,15 @@ function init() {
         allowSharedKeys: [...ALLOWED_SHARED_KEYS],
         splitKeys: [...ALLOWED_SPLIT_KEYS],
         shouldSyncKey,
-        onStorageWrite(key, value) {
-            const strKey = String(key || '');
-            if (!shouldSyncKey(strKey)) return false;
-            if (value === null || value === undefined) {
-                recordLocalChange(ctx, env, strKey, null, true);
-            } else {
-                recordLocalChange(ctx, env, strKey, String(value), false);
-            }
-            return true;
+        onStorageWrite(key, value, source = 'idb', stamp) {
+            return recordLocalChange(ctx, env, key, value == null ? null : String(value), source, stamp);
         },
-        forcePushLocal() {
-            const store = ensureStore(ctx);
-            const ls = globalThis.localStorage;
-            if (!store || !ls) return 0;
-            let count = 0;
-            const now = Date.now();
-            for (const key of [...ALLOWED_SHARED_KEYS, ...ALLOWED_SPLIT_KEYS]) {
-                const rawVal = ls.getItem(key);
-                if (typeof rawVal !== 'string') continue;
-                const sanitized = sanitizeValueForServer(key, rawVal);
-                if (sanitized.length <= MAX_VALUE_CHARS) {
-                    getBucket(store, key, env)[key] = { value: sanitized, updatedAt: now };
-                    setLocalTimestamp(key, now);
-                    count++;
-                }
-            }
-            if (count > 0) scheduleSave(ctx);
-            return count;
+        // await forcePushLocal() resolves to the number of published entries.
+        async forcePushLocal() {
+            return enqueue(ctx, env, 'push');
         },
         forcePullServer() {
-            const ok = hydrateAndBootstrap(ctx, env);
-            idbSyncQueue = idbSyncQueue.then(() => hydrateIndexedDb(ctx, env)).catch(() => false);
-            return ok;
+            return enqueue(ctx, env, 'pull');
         },
         whenReady() {
             return idbSyncQueue;

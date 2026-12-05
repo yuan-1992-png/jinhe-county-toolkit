@@ -1,6 +1,6 @@
 function isSupportedJinheAvatar(name) {
     if (typeof name !== 'string' || !name) return false;
-    return /^金河县的精神小妹们v\d+(?:\.\d+)*(?:[^/\\]*)\s*·\s*九号随身机(?:[^/\\]*)\.png$/i.test(name.trim());
+    return /^(?:金河县的精神小妹们v\d+(?:\.\d+){1,2}|(?:金河县的精神小妹们)?v\d+(?:\.\d+){1,2}\s*·\s*九号随身机(?:（九号机数据库版）)?)(?:_?\d+)?\.png$/i.test(name.trim());
 }
 const jinheSeseApi = (() => {
     const host = (0, v.NP)();
@@ -37,6 +37,27 @@ const jinheSeseApi = (() => {
                 })),
             })),
         };
+    }
+
+    // Each offset addresses retained source rows, including rows filtered out by type.
+    // The host takes all pages synchronously before either side can append or trim history.
+    function readPage(scope, names, offset, limit) {
+        if (!current(scope)) return null;
+        const data = T();
+        const normalize = name => String(name).normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+        const wanted = new Set(names.map(normalize));
+        let hasMore = false;
+        const conversations = [];
+        for (const chat of data.conversations) {
+            if (chat.kind !== 'private' || !wanted.has(normalize(chat.title))) continue;
+            hasMore ||= chat.messages.length > offset + limit;
+            const messages = chat.messages.slice(offset, offset + limit)
+                .filter(line => line?.type === 'text' || line?.type === 'voice')
+                .map(line => ({ id: line.id, from: line.from, type: line.type, content: line.content,
+                    ts: line.ts, storyTime: line.storyTime || line.storyStamp || '' }));
+            conversations.push({ name: chat.title, messages });
+        }
+        return { friends: (data.friends || []).slice(), conversations, hasMore };
     }
 
     async function append(scope, updates) {
@@ -79,6 +100,6 @@ const jinheSeseApi = (() => {
         if (D) {clearTimeout(D); D = null;}
         return await B() && current(scope);
     }
-    return Object.freeze({read, append, revision: scope => current(scope) ? z() : null});
+    return Object.freeze({read, readPage, append, revision: scope => current(scope) ? z() : null});
 })();
 try { (0, v.NP)().__jinheSeseAdapter164 = jinheSeseApi; } catch {}

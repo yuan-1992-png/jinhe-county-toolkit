@@ -1,11 +1,54 @@
 --- a/scripts/金河县 · 九号随身机.host.js
 +++ b/scripts/金河县 · 九号随身机.host.js
-@@ -708,9 +708,32 @@ function createJinhePhoneStorage(page, notifyError) {
+@@ -500,7 +500,7 @@ function relayBaseURL(config = {}) {
+   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
+     throw Error('请填写 HTTP(S) 接口地址，并把密钥放在对应输入框里');
+   }
+-  if (url.search) throw Error('代发时接口地址请填不带查询参数的 Base URL。');
++  if (/[?#]/.test(raw)) throw Error('代发时接口地址不能带查询参数或片段。');
+   let path = url.pathname.replace(/\/+$/, '').replace(/\/(?:chat\/completions|models|images\/generations)$/, '');
+   if (!/\/v\d+(?:beta\d*)?$/.test(path)) path += '/v1';
+   return url.origin + path;
+@@ -524,7 +524,7 @@ async function relayChat(system, messages, config = {}, signal) {
+   if (!model) throw Error('请填写模型 ID，或先拉取模型列表。');
+   const temperature = Number(config.temperature), tokens = Number(config.tokens);
+   // gpt-5 和 o1-o4 只吃 max_completion_tokens，带上 temperature 会被接口直接拒掉。
+-  const restricted = /^(gpt-5|o[1-4](?:-|$))/.test(model);
++  const restricted = /^(gpt-5|o[1-4](?:-|$))/i.test(model);
+   const body = {
+     chat_completion_source: 'openai',
+     reverse_proxy: reverseProxy,
+@@ -631,7 +631,7 @@ async function relayModelIds(config = {}) {
+ // Tavern Helper card script. The build embeds its single-page UI in the payload marker.
+ const phoneHtml=__JINHE_EMBEDDED_HTML__;
+ const hostPage=window.parent;
+-function createJinhePhoneStorage(page, notifyError) {
++function createJinhePhoneStorage(page, notifyError, notifyFrame) {
+   const shared = new Set([
+     'jinhe-phone-v142-design-2', 'jinhe-phone-custom-places-v1', 'jinhe-phone-image-presets-v1',
+     'jinhe-phone-api-settings-v1', 'jinhe-phone-moment-count-v1', 'jinhe-character-library-v1',
+@@ -641,6 +641,8 @@ function createJinhePhoneStorage(page, notifyError) {
+     'jinhe-phone-market-catalog-journal-v1', 'jinhe-phone-market-ai-settings-v1',
+   ]);
+   const cache = new Map(), pending = new Map();
++  const apiKey = 'jinhe-phone-api-settings-v1';
++  let apiDeleted = false;
+   const loading = new Set();
+   let preparation = Promise.resolve();
+   let connection;
+@@ -708,9 +710,39 @@ function createJinhePhoneStorage(page, notifyError) {
      return copies;
    }
- 
-+  function syncExternalStorage(key, value) {
-+    try { page.__JINHE_PHONE_SYNC__?.onStorageWrite?.(key, value); } catch {}
+
++  const syncStampKey = key => 'jinhe_phone_sync_meta_v2:' + key;
++  function readSyncMeta() {
++    try { return JSON.parse(page.localStorage.getItem('jinhe_phone_sync_meta_v2')) || {}; }
++    catch { return {}; }
++  }
++
++  const origin = page.crypto?.randomUUID?.() || Date.now() + '-' + Math.random();
++  function syncExternalStorage(key, value, stamp) {
++    try { page.__JINHE_PHONE_SYNC__?.onStorageWrite?.(key, value, 'idb', stamp); } catch {}
 +    if (key === 'jinhe-phone-api-settings-v1') {
 +      try {
 +        page.__jinhePhoneChatApiExtVer = (Number(page.__jinhePhoneChatApiExtVer) || 0) + 1;
@@ -16,7 +59,7 @@
 +          const c = parsed?.chat && typeof parsed.chat === 'object' ? parsed.chat : null;
 +          const fwd = typeof c?.forward === 'string' ? c.forward.trim() : '';
 +          page.__jinhePhoneChatApi = (c && (!fwd || fwd === 'self' || fwd === 'relay'))
-+            ? { chat: { forward: fwd || 'self', base: String(c.base || '').trim(), model: String(c.model || '').trim(), key: String(c.key || '').trim() } }
++            ? { chat: { forward: fwd || 'self', base: String(c.base || '').trim().replace(/\/+$/, ''), model: String(c.model || '').trim(), key: String(c.key || '').trim() } }
 +            : null;
 +        }
 +      } catch {
@@ -31,20 +74,167 @@
      else cache.set(key, value);
 +    if (typeof syncKey === 'string' && key === syncKey) syncArchiveVersion++;
    }
- 
+
    async function hydrate(scope, legacy, character) {
-@@ -829,6 +852,7 @@ function createJinhePhoneStorage(page, notifyError) {
+@@ -725,18 +757,30 @@ function createJinhePhoneStorage(page, notifyError) {
+         const request = store.getAllKeys();
+         request.onsuccess = () => finish(request.result.filter(key => belongs(key, scope, legacy)));
+       });
+-      const loaded = new Map(), migrated = new Set();
++      const loaded = new Map(), migrated = new Set(), migrationStamps = new Map();
++      let loadedApiDeleted = false;
+       await transaction(copies.size || legacy ? 'readwrite' : 'readonly', store => {
+-        const wanted = new Set([...keys, ...copies.keys()]);
++        const wanted = new Set([apiKey, ...keys, ...copies.keys()]);
+         if (scope) wanted.add(scope);
+         if (legacy) { wanted.add(legacy); wanted.add(legacy + ':archive-owner'); }
+         let remaining = wanted.size;
+         for (const key of wanted) {
+           const request = store.get(key);
+-          request.onsuccess = () => {
+-            const value = copies.get(key)?.at(-1)?.value;
++          const stamp = key === apiKey || (shared.has(key) && copies.has(key)) ? store.get(syncStampKey(key)) : null;
++          const load = () => {
++            const meta = stamp && readSyncMeta()[key];
++            const durable = stamp?.result;
++            if (key === apiKey) loadedApiDeleted = !!(durable?.deleted || meta?.deleted);
++            const owned = durable?.deleted || durable?.migrated || durable?.updatedAt != null || meta?.deleted;
++            const value = owned ? undefined : copies.get(key)?.at(-1)?.value;
+             if (request.result === undefined && value !== undefined) {
+               store.put(value, key);
++              if (stamp) {
++                const updatedAt = Number(meta?.updatedAt ?? meta) || Date.now();
++                const mark = { source: 'idb', migrated: true, updatedAt, origin, deleted: false };
++                store.put(mark, syncStampKey(key));
++                migrationStamps.set(key, mark);
++              }
+               migrated.add(key);
+             } else if (value !== undefined && request.result === value) {
+               migrated.add(key);
+@@ -751,14 +795,17 @@ function createJinhePhoneStorage(page, notifyError) {
+             loaded.set(ownerKey, character);
+             loaded.set(scope, archive);
+           };
++          (stamp || request).onsuccess = load;
+         }
+       }, copies.size > 0);
++      if (canLoad(apiKey)) apiDeleted = loadedApiDeleted;
+       // Only clear old copies after the database has confirmed its transaction.
+       for (const key of migrated) {
+         for (const {storage, value} of copies.get(key)) {
+           try { if (storage.getItem(key) === value) storage.removeItem(key); } catch {}
+         }
+       }
++      for (const [key, stamp] of migrationStamps) syncExternalStorage(key, loaded.get(key), stamp);
+       for (const key of cache.keys()) if (canLoad(key) && !loaded.has(key)) cache.delete(key);
+       for (const [key, value] of loaded) {
+         if (canLoad(key)) updateCache(key, value);
+@@ -777,7 +824,7 @@ function createJinhePhoneStorage(page, notifyError) {
+         } catch { /* Previously loaded data remains available if the database also blocks reads. */ }
+       }
+       for (const [key, values] of copies) {
+-        if (canLoad(key) && !cache.has(key)) cache.set(key, values.at(-1).value);
++        if (!shared.has(key) && canLoad(key) && !cache.has(key)) cache.set(key, values.at(-1).value);
+       }
+       if (legacy && !cache.has(scope) && cache.has(legacy) &&
+           (!cache.has(legacy + ':archive-owner') || cache.get(legacy + ':archive-owner') === character)) {
+@@ -804,8 +851,8 @@ function createJinhePhoneStorage(page, notifyError) {
+     return entry.task;
+   }
+
+-  function change(key, update, expected, optimistic) {
+-    let stored, written = false;
++  function change(key, update, expected, optimistic, migratingApi = false) {
++    let stored, committedStamp, written = false;
+     for (const changed of loading) changed.add(key);
+     if (optimistic) updateCache(key, update(expected));
+     const task = schedule(key, async () => {
+@@ -823,12 +870,26 @@ function createJinhePhoneStorage(page, notifyError) {
+                 if (next === null) store.delete(key);
+                 else store.put(next, key);
+               }
++              if (shared.has(key)) {
++                const stamp = store.get(syncStampKey(key));
++                stamp.onsuccess = () => {
++                  if (migratingApi && (stored !== null || stamp.result?.deleted || readSyncMeta()[key]?.deleted)) {
++                    abort(Error('接口设置已更新，已取消旧存档迁移。'));
++                    return;
++                  }
++                  const updatedAt = Math.max(Date.now(), (Number(stamp.result?.updatedAt) || 0) + 1);
++                  committedStamp = { updatedAt, deleted: next === null, source: 'idb', origin };
++                  store.put(committedStamp, syncStampKey(key));
++                };
++              }
+               finish(next);
+             } catch (error) { abort(error); }
+           };
          }, key.includes(':pending-payment:') || key.startsWith('jinhe-market-wallet-pending:'));
          written = true;
++        if (key === apiKey) apiDeleted = value === null;
          if (pending.get(key)?.task === task) updateCache(key, value);
-+        syncExternalStorage(key, value);
++        syncExternalStorage(key, value, committedStamp);
          return value;
        } finally {
          for (const changed of loading) changed.add(key);
-@@ -882,6 +906,216 @@ async function preparePhoneStorage(scope) {
+@@ -838,10 +899,43 @@ function createJinhePhoneStorage(page, notifyError) {
+     return task;
+   }
+
++  function onCommit(event) {
++    const refresh = event.detail.keys.filter(key => shared.has(key)).map(key => {
++      const task = schedule(key, async () => {
++        let deleted;
++        const value = await transaction('readonly', (records, finish) => {
++          const request = records.get(key);
++          if (key === apiKey) {
++            const stamp = records.get(syncStampKey(key));
++            stamp.onsuccess = () => {
++              deleted = !!(stamp.result?.deleted || readSyncMeta()[key]?.deleted);
++            };
++          }
++          request.onsuccess = () => finish(request.result ?? null);
++        });
++        if (pending.get(key)?.task !== task) return;
++        for (const changed of loading) changed.add(key);
++        const deletionChanged = key === apiKey && deleted !== apiDeleted;
++        if (key === apiKey) apiDeleted = deleted;
++        if (!deletionChanged && (cache.get(key) ?? null) === value) return;
++        updateCache(key, value);
++        notifyFrame?.(key, value);
++      });
++      return task;
++    });
++    event.detail.waitUntil?.(Promise.allSettled(refresh));
++  }
++  page.addEventListener?.('jinhe-phone-storage-commit', onCommit);
+   return {
+     prepare,
++    isApiSettingsDeleted: () => apiDeleted,
++    migrateApiSettings: value => change(apiKey, () => String(value), null, false, true),
++    dispose: () => page.removeEventListener?.('jinhe-phone-storage-commit', onCommit),
+     getItem: key => cache.get(key) ?? null,
+-    setItem: (key, value) => change(key, () => String(value), cache.get(key) ?? null, true),
++    setItem: (key, value, expected) => change(key, stored => {
++      if (expected !== undefined && stored !== expected) throw Error('这份九号机数据已在别处修改，请重新打开设置后再保存。');
++      return String(value);
++    }, cache.get(key) ?? null, expected === undefined),
+     removeItem: key => change(key, () => null, cache.get(key) ?? null, true),
+     updateItem: (key, update) => change(key, update, cache.get(key) ?? null, false),
+   };
+@@ -852,6 +946,9 @@ const phoneStorage=createJinhePhoneStorage(hostPage,error=>{
+     ? error.message : '九号机暂时无法读写本地数据库，请检查浏览器存储后重试。';
+   if(activeFrame?.contentWindow?.showJinheHostStatus)activeFrame.contentWindow.showJinheHostStatus(message);
+   else if(!phoneStorageWarningShown){phoneStorageWarningShown=true;toastr.info(message);}
++}, (key, value) => {
++  if (key === 'jinhe-phone-api-settings-v1') phoneSessionConfigs.clear();
++  activeFrame?.contentWindow?.receiveJinheStorageChange?.(key, value);
+ });
+ const hostDocument=hostPage.document;
+ const namespace='__jinhePhoneHost142';
+@@ -882,6 +979,282 @@ async function preparePhoneStorage(scope) {
    if(scope)await flushPhoneLetters(scope);
  }
- 
+
 +const jinheSesePrefix = 'jinhe_sese_';
 +const jinheNinePrefix = 'jinhe_nine_';
 +const jinheSharedName = name => typeof name === 'string'
@@ -60,7 +250,7 @@
 +let jinheSesePendingFriends = null;
 +let jinheSeseLastError = '';
 +
-+function jinheSesePlan(data,nine,sese,prior,fullHistory=true) {
++function jinheSesePlan(data,nine,sese,prior,cursors = {}) {
 +  const byName = new Map();
 +  const chats = new Map();
 +  const nineFriends = new Set(data.friends);
@@ -78,7 +268,16 @@
 +  }
 +  const synced = new Set(prior);
 +  const addToNine = [], nineLines = [], seseUpdates = [];
-+  const nineDone = [], seseDone = [];
++  const nineDone = [], seseDone = [], nextCursors = { ...cursors }, gaps = [];
++  function checkpoint(side, id, rows, identity) {
++    const ids = rows.map(identity).filter(Boolean);
++    const slot = side + ':' + id, previous = cursors[slot];
++    const index = previous ? ids.indexOf(previous) : -1;
++    if (previous && index < 0) gaps.push(side + ' / ' + id + ' 的同步游标已不在源历史中，可能有缺口。');
++    if (ids.length) nextCursors[slot] = ids.at(-1);
++    else delete nextCursors[slot];
++    return new Set(ids.slice(0, index + 1));
++  }
 +  for (const [key,person] of byName) {
 +    if (!person || chats.has(key)&&!chats.get(key)) continue;
 +    const {id,name} = person;
@@ -96,7 +295,9 @@
 +    const toSese = [], toNine = [], nineTimes = [], seseTimes = [];
 +    const leftById = new Map(left.map(line=>[line.id,line]));
 +    const rightById = new Map(right.map(line=>[line.id,line]));
-+    const recentLeft = new Set(left.slice(-250)), recentRight = new Set(right.slice(-250));
++    const nineId = line => line?.id || (line && JSON.stringify([line.role,line.at,line.text?.slice(0,160)]));
++    const oldLeft = checkpoint('九号机', id, left, line => !nineId(line)?.startsWith(jinheSesePrefix) && nineId(line));
++    const oldRight = checkpoint('小手机', id, right, line => line?.id && !line.id.startsWith(jinheNinePrefix) && line.id);
 +    for (const line of left) {
 +      if (!line || (line.role!=='user'&&line.role!=='assistant') || typeof line.text!=='string' || !line.text.trim() ||
 +          !Number.isFinite(line.at)) continue;
@@ -107,7 +308,7 @@
 +      if (copy && line.storyTime && line.storyTime !== copy.storyTime) seseTimes.push({id:mirrored,storyTime:line.storyTime});
 +      else if (copy?.storyTime && !line.storyTime) nineTimes.push({id:native,storyTime:copy.storyTime});
 +      const token = 'line:sese:'+id+':'+mirrored;
-+      if (synced.has(token) || (!recentLeft.has(line) && !copy)) continue;
++      if (synced.has(token) || (oldLeft.has(native) && !copy)) continue;
 +      if (!seseIds.has(mirrored)) {
 +        toSese.push({id:mirrored,from:line.role==='user'?'me':name,type:line.kind||'text',
 +          content:line.text.slice(0,4000),ts:line.at,...(line.storyTime?{storyTime:line.storyTime}:{})});
@@ -124,7 +325,7 @@
 +      const copy = leftById.get(mirrored);
 +      if (copy && line.storyTime && copy.storyTime !== line.storyTime) nineTimes.push({id:mirrored,storyTime:line.storyTime});
 +      const token = 'line:nine:'+id+':'+mirrored;
-+      if (synced.has(token) || (!recentRight.has(line) && !copy)) continue;
++      if (synced.has(token) || (oldRight.has(line.id) && !copy)) continue;
 +      if (!nineIds.has(mirrored)) {
 +        toNine.push({id:mirrored,role:self?'user':'assistant',kind:line.type==='image'?'image':'text',
 +          text:line.content.slice(0,4000),at:line.ts,...(line.storyTime?{storyTime:line.storyTime}:{})});
@@ -135,7 +336,7 @@
 +    if (toNine.length||nineTimes.length) nineLines.push({id,lines:toNine,times:nineTimes});
 +    if (exportFriend||toSese.length||seseTimes.length) seseUpdates.push({name,addFriend:exportFriend,messages:toSese,times:seseTimes});
 +  }
-+  return {addToNine,nineLines,seseUpdates,nineDone,seseDone};
++  return {addToNine,nineLines,seseUpdates,nineDone,seseDone,nextCursors,gaps};
 +}
 +
 +function jinheApplySeseLines(nine, additions) {
@@ -186,8 +387,42 @@
 +  });
 +}
 +
++function encodeSeseJournal(done) {
++  if (done.size <= 30000) return JSON.stringify([...done]);
++  const contacts = [], lines = [];
++  for (const entry of done) {
++    if (typeof entry === 'string' && entry.startsWith('contact:')) contacts.push(entry);
++    else lines.push(entry);
++  }
++  const keep = new Set(contacts.slice(-30000));
++  const room = 30000 - keep.size;
++  for (const entry of room > 0 ? lines.slice(-room) : []) keep.add(entry);
++  return JSON.stringify([...done].filter(entry => keep.has(entry)));
++}
++
++function readSeseHistory(adapter, scope, names) {
++  if (!adapter.readPage) return adapter.read(scope, names, Number.MAX_SAFE_INTEGER);
++  const size = 250;
++  let result;
++  for (let offset = 0; ; offset += size) {
++    const page = adapter.readPage(scope, names, offset, size);
++    if (!page) return null;
++    if (!result) result = page;
++    else page.conversations.forEach((chat, index) => result.conversations[index].messages.push(...chat.messages));
++    if (!page.hasMore) return result;
++  }
++}
++
++let resumeRevision = 0;
++function resumeSeseSync() {
++  if (hostDocument.hidden) return;
++  resumeRevision++;
++  void syncJinheSese();
++}
++
 +async function syncJinheSese() {
-+  if (disposed||generationActive||jinheSeseBusy) return;
++  if (disposed||generationActive||jinheSeseBusy||hostPage.document?.hidden) return;
++  const revision = resumeRevision;
 +  const scope = phoneStoryScope(), adapter = hostPage.__jinheSeseAdapter164;
 +  if (!scope||!adapter) { lastSync=null; return; }
 +  const archiveKey = phoneStorageKey(scope), journalKey = archiveKey+':sese-sync-v1';
@@ -204,10 +439,10 @@
 +    const version=adapter.revision?.(scope);
 +    if (version===null) { lastSync=null; return; }
 +    const inputs=contactInputs(state), archiveVersion=syncArchiveVersion;
-+    const samePeople=lastSync?.chat===scope.chat && lastSync.adapter===adapter && lastSync.inputs===inputs;
++    const samePeople=lastSync?.revision===revision && lastSync.chat===scope.chat && lastSync.adapter===adapter && lastSync.inputs===inputs;
 +    if (samePeople && lastSync.id===id && lastSync.swipe===swipe && lastSync.version===version &&
 +        version!==undefined && lastSync.archiveVersion===archiveVersion && !jinheSesePendingFriends && state) return;
-+    const mark=(history=true)=>{lastSync={history,chat:scope.chat,adapter,inputs,id,swipe,version,archiveVersion};};
++    const mark=(history=true)=>{lastSync={revision,history,chat:scope.chat,adapter,inputs,id,swipe,version,archiveVersion};};
 +    const same = () => {
 +      const active = phoneStoryScope();
 +      return !disposed&&active?.chat===scope.chat&&active.character===scope.character;
@@ -218,11 +453,14 @@
 +    const snapshot = rawSnapshot();
 +    const data = snapshot.kernel.project(snapshot.data.stat_data);
 +    const names = [...new Set([...data.knownIds,...data.presentIds])].map(id=>data.people[id]?.name).filter(Boolean);
-+    const sese = adapter.read(scope,names,samePeople && lastSync.history?250:2000);
++    const sese = readSeseHistory(adapter,scope,names);
 +    if (!sese) return;
 +    const prior = JSON.parse(phoneStorage.getItem(journalKey)||'[]');
 +    const done = new Set(Array.isArray(prior)?prior:[]);
-+    const plan = jinheSesePlan(data,nine,sese,done,!samePeople || !lastSync.history);
++    const cursorKey = archiveKey + ':sese-cursors-v1';
++    const cursors = JSON.parse(phoneStorage.getItem(cursorKey) || '{}');
++    const plan = jinheSesePlan(data,nine,sese,done,cursors);
++    for (const gap of plan.gaps) console.warn('[金河手机互通]', gap);
 +    const pending = jinheSesePendingFriends?.signature===snapshot.signature?jinheSesePendingFriends.ids:[];
 +    if ((pending.length||plan.addToNine.length)&&!await jinheSaveSeseFriends(scope,[...pending,...plan.addToNine])) return;
 +    if (!same()||generationActive) return;
@@ -238,13 +476,30 @@
 +        nineSaved = true;
 +      }
 +    }
-+    const seseSaved = !plan.seseUpdates.length||await adapter.append(scope,plan.seseUpdates);
++    // Export may trim the companion's history. Commit the import first.
++    if (!nineSaved || !same() || generationActive) return;
++    // The companion accepts up to 250 messages per contact per append.
++    let seseSaved = true;
++    for (let offset = 0; offset === 0 || plan.seseUpdates.some(u => u.messages.length > offset); offset += 250) {
++      const page = plan.seseUpdates.filter(u => !offset || u.messages.length > offset).map(u => ({
++        ...u, messages: u.messages.slice(offset, offset + 250), times: offset ? [] : u.times,
++        addFriend: !offset && u.addFriend,
++      }));
++      if (page.length && (!same() || generationActive || !await adapter.append(scope, page))) {
++        seseSaved = false;
++        break;
++      }
++    }
 +    if (!same()) return;
 +    if (nineSaved) for (const key of plan.nineDone) done.add(key);
 +    if (seseSaved) for (const key of plan.seseDone) done.add(key);
-+    const encoded = JSON.stringify([...done].slice(-30000));
++    const encoded = encodeSeseJournal(done);
 +    if (phoneStorage.getItem(journalKey)!==encoded) await phoneStorage.setItem(journalKey,encoded);
-+    if (nineSaved && seseSaved) mark();
++    if (nineSaved && seseSaved) {
++      const encodedCursors = JSON.stringify(plan.nextCursors);
++      if (phoneStorage.getItem(cursorKey) !== encodedCursors) await phoneStorage.setItem(cursorKey, encodedCursors);
++      mark();
++    }
 +    jinheSeseLastError = '';
 +  } catch (error) {
 +    if (jinheSeseLastError!==error.message) {
@@ -253,12 +508,21 @@
 +    }
 +  } finally {
 +    jinheSeseBusy = false;
++    if (revision !== resumeRevision) void syncJinheSese();
 +  }
 +}
  function phoneStoryScope() {
    const chat=currentChat(),ctx=SillyTavern.getContext();
    const character=ctx.characters?.[ctx.characterId];
-@@ -1593,45 +1827,74 @@ function hostPlayerIdentity() {
+@@ -1579,6 +1952,7 @@ function phoneInboxIsCurrent(scope) {
+   return !disposed&&current?.chat===scope.chat&&current.character===scope.character;
+ }
+ function phoneStorageConfig(scope) {
++  if (phoneStorage.isApiSettingsDeleted()) return {};
+   const key=phoneStorageKey(scope);
+   return phoneSessionConfigs.get(key)||(()=>{
+     try {return JSON.parse(phoneStorage.getItem(key))?.chat||{};}catch{return {};}
+@@ -1593,45 +1967,74 @@ function hostPlayerIdentity() {
      return '';
    }
  }
@@ -364,7 +628,17 @@
  }
  function runPhoneOperation(scope,id,generate) {
    if (!id) return generate();
-@@ -2213,6 +2476,13 @@ function draftFrame(snapshot) {
+@@ -2112,7 +2515,8 @@ function draftFrame(snapshot) {
+   iframe.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-downloads allow-modals');
+   iframe.style.cssText='display:block;width:100%;height:100%;border:0;background:#17131d';
+   iframe.jinhePhoneBridge={
+-    storage:{getItem:phoneStorage.getItem,setItem:phoneStorage.setItem,removeItem:phoneStorage.removeItem},
++    storage:{getItem:phoneStorage.getItem,setItem:phoneStorage.setItem,removeItem:phoneStorage.removeItem,
++      isApiSettingsDeleted:phoneStorage.isApiSettingsDeleted,migrateApiSettings:phoneStorage.migrateApiSettings},
+     chat:snapshot.chat, storageKey:phoneStorageKey(scope), photoStorageKey:phoneStorageKey(scope)+':photos', initial:projected(snapshot),
+     readRaw:()=>{
+       if (iframe!==activeFrame) throw Error('手机已关闭。');
+@@ -2213,6 +2617,13 @@ function draftFrame(snapshot) {
        return runPhoneOperation(scope,id,(signal,generationId)=>
          phoneGenerate(String(system),structuredClone(messages),structuredClone(config||{live:false}),signal,generationId,
            includeMemory===true?scope:null));
@@ -378,19 +652,22 @@
      }
    };
    iframe.srcdoc=phoneHtml;
-@@ -2498,6 +2768,7 @@ function bindDrag() {
+@@ -2498,6 +2909,9 @@ function bindDrag() {
  function destroy() {
    if (disposed) return;
    clearPhoneStoryPrompt();
++  phoneStorage.dispose();
 +  clearInterval(jinheSeseTimer);
++  hostDocument.removeEventListener('visibilitychange',resumeSeseSync);
    window.clearTimeout(inboxTimer);
    disposed=true;close(true);shell.remove();
    for (const sub of subscriptions) sub?.stop?.();
-@@ -2549,7 +2820,8 @@ $(async()=>{
+@@ -2549,7 +2963,9 @@ $(async()=>{
    hostPage.visualViewport?.addEventListener('resize',fitDrawer);
    hostPage.visualViewport?.addEventListener('scroll',fitDrawer);
    on(getButtonEvent(title),open);
 -  on(tavern_events.CHAT_CHANGED,()=>{clearPhoneStoryPrompt();window.clearTimeout(inboxTimer);hostNotice.hidden=true;generationActive=false;close(true);});
++  hostDocument.addEventListener('visibilitychange',resumeSeseSync);
 +  jinheSeseTimer=window.setInterval(syncJinheSese,3000);
 +  on(tavern_events.CHAT_CHANGED,()=>{syncedScopeKey='';lastSync=null;clearPhoneStoryPrompt();window.clearTimeout(inboxTimer);hostNotice.hidden=true;generationActive=false;close(true);});
    for (const key of ['MESSAGE_RECEIVED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_DELETED']) on(tavern_events[key],sendUpdate);

@@ -72,10 +72,11 @@ function applyLedger(file) {
     if(bundle.split(from).length!==2) throw Error('台账写入入口与基线不匹配。');
     bundle=bundle.replace(from,()=>to);
   }
+  const avatarPattern=/^(?:金河县的精神小妹们v\d+(?:\.\d+){1,2}|(?:金河县的精神小妹们)?v\d+(?:\.\d+){1,2}\s*·\s*九号随身机(?:（九号机数据库版）)?)(?:_?\d+)?\.png$/i;
   const guard=read(join(root,'integrations','ledger-birthday.js')).trim();
   replaceOnce('function Fe(e,t){',guard+'\nfunction Fe(e,t){');
   replaceOnce('v();const u=qe(o),f=[];for(const e of r){const t=Fe(o,e);',
-    "v();const u=qe(o),f=[],applied=[];const guard=n==='ai' && c?.characterId==='金河县的精神小妹们v1.6.4 · 九号随身机.png' ? jinheBirthdayGuard(o,c,d.anchor,r) : op=>op;for(const input of r){const e=guard(input);if(!e)continue;const t=Fe(o,e);applied.push(e);");
+    "v();const u=qe(o),f=[],applied=[];const guard=n==='ai' && "+avatarPattern+".test(String(c?.characterId || '').trim()) ? jinheBirthdayGuard(o,c,d.anchor,r) : op=>op;for(const input of r){const e=guard(input);if(!e)continue;const t=Fe(o,e);applied.push(e);");
   replaceOnce('source:n,ops:r,changedTables:m,atTime:t()','source:n,ops:applied,changedTables:m,atTime:t()');
   item.content=source.replace(match[0],()=> 's.textContent = '+JSON.stringify(bundle).replaceAll('<','\\u003c')+';');
   new vm.Script(item.content);

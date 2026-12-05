@@ -1,6 +1,29 @@
 --- a/scripts/phoneHtml.html
 +++ b/scripts/phoneHtml.html
-@@ -6007,14 +6007,15 @@ function forwardStatusPanel(config) {
+@@ -4504,7 +4504,7 @@ function privatePhoneApiSettings(value) {
+   }));
+ }
+ async function persistPhoneApiSettings(value) {
+-  try {await phoneStorage.setItem(phoneApiSettingsKey,JSON.stringify(privatePhoneApiSettings(value)));return true;}
++  try {await phoneStorage.migrateApiSettings(JSON.stringify(privatePhoneApiSettings(value)));return true;}
+   catch {return false;}
+ }
+ function readPhoneApiSettings(legacy) {
+@@ -4521,7 +4521,12 @@ function readPhoneApiSettings(legacy) {
+ }
+
+ const saved = readLocal();
+-const sharedApiSettings=readPhoneApiSettings(saved);
++const apiSettingsDeleted = phoneStorage.isApiSettingsDeleted?.();
++if (apiSettingsDeleted) {
++  delete saved.chat;
++  delete saved.image;
++}
++const sharedApiSettings=apiSettingsDeleted ? {} : readPhoneApiSettings(saved);
+ const archive = saved.archive || {};
+ const settings = {chat:{...defaults.chat,...sharedApiSettings.chat,...saved.chat},image:{...defaults.image,...sharedApiSettings.image,...saved.image,
+   novel:sharedApiSettings.image?.novel??saved.image?.novel??defaults.image.novel,
+@@ -6007,14 +6012,15 @@ function forwardStatusPanel(config) {
        forward==='relay'?'用下面填的地址、密钥和模型，但请求仍交给酒馆后端发出。浏览器不直连远端，可绕开跨域；按 OpenAI 兼容协议代发。':
        '用下面填的地址和密钥，由浏览器直接连。需要该接口允许网页跨域。'}</p>`,
    ];
@@ -23,7 +46,80 @@
      rows.push(`<p class="hint">连接状态：${status.ok?esc('可用 · '+status.source+' · '+status.model+
        (status.preset_name?' · 预设 '+status.preset_name:'')):esc(status.reason||'不可用')}</p>`);
      rows.push(`<div class="buttons">${btn('刷新连接状态','forward-refresh')}</div>`);
-@@ -7566,27 +7567,37 @@ async function handleNetworkButton(button,action) {
+@@ -6025,7 +6031,12 @@ function forwardStatusPanel(config) {
+   }
+   return rows.join('');
+ }
+-function settingsForm(kind, config) {
++let settingsFormBaseline = { id: 0, value: null };
++function settingsForm(kind, config, baselineId) {
++  if (baselineId === undefined) {
++    settingsFormBaseline = { id: settingsFormBaseline.id + 1, value: phoneStorage.getItem(phoneApiSettingsKey) };
++    baselineId = settingsFormBaseline.id;
++  }
+   const text = kind === 'chat';
+   const providers = text ? chatProviders : imageProviders;
+   const base = text ? chatDefaults[config.provider] : imageDefaults[config.provider]?.[0];
+@@ -6048,7 +6059,7 @@ function settingsForm(kind, config) {
+     : comfy ? '由酒馆服务端去调 ComfyUI，浏览器不直连，所以填局域网或 Tailscale 地址也行。'
+     : selfFields ? '接口需允许浏览器网页直连。若显示拦截，可换允许跨域的接口地址或自己的转发服务。'
+     : '选定酒馆主模型或后端转发时，地址与密钥沿用酒馆里已经配好的那一份。';
+-  return `<form class="card form" id="settings-form" data-kind="${kind}" autocomplete="off">
++  return `<form class="card form" id="settings-form" data-kind="${kind}" data-baseline="${Number(baselineId)}" autocomplete="off">
+     ${text ? `<div class="stack">${forwardStatusPanel(config)}</div>` : ''}
+     ${selfFields ? `${relay ? '' : `<label>接口类型<select name="provider">${Object.entries(providers).map(([id,name])=>option(id,name,config.provider)).join('')}</select></label>`}
+     ${baibai || comfy ? '' : `${field('接口地址（Base URL）','base',config.base,'url',`placeholder="${esc(base)}" spellcheck="false"`)}
+@@ -6090,7 +6101,7 @@ function settingsForm(kind, config) {
+ }
+ const chatSettingsDrafts = new WeakMap();
+ function redrawChatSettings(form, config, control) {
+-  form.outerHTML = settingsForm('chat', config);
++  form.outerHTML = settingsForm('chat', config, form.dataset.baseline);
+   const nextForm = $('settings-form');
+   chatSettingsDrafts.set(nextForm, config);
+   nextForm.elements[control]?.focus();
+@@ -6997,7 +7008,7 @@ document.addEventListener('change', event => {
+       : {...getConfig(form),base:'',key:'',model:'',momentsModel:'',promptModel:'',live:false,auto:false};
+     if (kind === 'chat') redrawChatSettings(form,next,'provider');
+     else {
+-      form.outerHTML=settingsForm(kind,next);
++      form.outerHTML=settingsForm(kind,next,form.dataset.baseline);
+       $('settings-form').elements.provider.focus();
+     }
+   }
+@@ -7312,7 +7323,7 @@ async function requestChat(config, system, messages, signal) {
+       safetySettings:[{category:'HARM_CATEGORY_HARASSMENT',threshold:'BLOCK_NONE'},{category:'HARM_CATEGORY_HATE_SPEECH',threshold:'BLOCK_NONE'},{category:'HARM_CATEGORY_SEXUALLY_EXPLICIT',threshold:'BLOCK_NONE'},{category:'HARM_CATEGORY_DANGEROUS_CONTENT',threshold:'BLOCK_NONE'},{category:'HARM_CATEGORY_CIVIC_INTEGRITY',threshold:'BLOCK_NONE'}]};
+   } else {
+     url = baseRoute(config,fallback,provider,'/chat/completions');
+-    const restricted = /^(gpt-5|o[1-4](?:-|$))/.test(model);
++    const restricted = /^(gpt-5|o[1-4](?:-|$))/i.test(model);
+     body = {model,messages:[{role:'system',content:system},...history],
+       ...(restricted?{max_completion_tokens:max}:{max_tokens:max,temperature})};
+   }
+@@ -7518,10 +7529,20 @@ async function saveSettings(form) {
+     if (!config.base && !config.key) throw Error('请先填写接口地址或密钥');
+     if (!config.model) throw Error('请填写模型 ID，或先拉取模型列表。');
+   }
++  if (Number(form.dataset.baseline) !== settingsFormBaseline.id) {
++    apiStatus(kind,'设置页面已更新，请重新打开设置后再保存。',form);
++    return;
++  }
++  const next = privatePhoneApiSettings({ ...settings, [kind]: config });
++  try {
++    await phoneStorage.setItem(phoneApiSettingsKey, JSON.stringify(next), settingsFormBaseline.value);
++  } catch (error) {
++    apiStatus(kind,error?.message || '设置保存失败，请重试。',form);
++    return;
++  }
+   settings[kind]=config;
+-  const sharedSaved=await persistPhoneApiSettings(settings);
+   const saved=await save();render();
+-  if(sharedSaved&&saved)apiStatus(kind,'设置已保存。',$('settings-form'));
++  if(saved)apiStatus(kind,'设置已保存。',$('settings-form'));
+ }
+ async function handleNetworkButton(button,action) {
+   const form=button.closest('form'), kind=form.dataset.kind;
+@@ -7566,27 +7587,37 @@ async function handleNetworkButton(button,action) {
        form.elements.comfyWorkflow.value=text;
        apiStatus(kind,'已载入酒馆的默认工作流。记得点「保存设置」。',form);
      } else if (action==='chat') {
@@ -75,7 +171,37 @@
        }
      } else {
        const prompt='Landscape photograph of a quiet county street in China after rain, two parked electric scooters, everyday lighting, no people';
-@@ -11179,7 +11190,45 @@ function bootPhoneExperience() {
+@@ -10181,7 +10212,7 @@ function relayBaseURL(config = {}) {
+   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
+     throw Error('请填写 HTTP(S) 接口地址，并把密钥放在对应输入框里');
+   }
+-  if (url.search) throw Error('代发时接口地址请填不带查询参数的 Base URL。');
++  if (/[?#]/.test(raw)) throw Error('代发时接口地址不能带查询参数或片段。');
+   let path = url.pathname.replace(/\/+$/, '').replace(/\/(?:chat\/completions|models|images\/generations)$/, '');
+   if (!/\/v\d+(?:beta\d*)?$/.test(path)) path += '/v1';
+   return url.origin + path;
+@@ -10913,7 +10944,20 @@ function osRenderShell(reset) {
+     },5500);
+   }
+ }
++function receiveJinheStorageChange(key, value) {
++  if (key === phoneApiSettingsKey) {
++    let record;
++    try { record = JSON.parse(value); } catch {}
++    const fresh = privatePhoneApiSettings(record);
++    for (const kind of ['chat', 'image']) settings[kind] = { ...defaults[kind], ...fresh[kind] };
++    jinheBridge?.setChatConfig?.({ ...settings.chat });
++  }
++  if (!$('modal').open && !document.activeElement?.closest('form')) render();
++  window.dispatchEvent(new CustomEvent('jinhe-phone-setting-changed', { detail: { key } }));
++}
++
+ function bootPhoneExperience() {
++  window.receiveJinheStorageChange = receiveJinheStorageChange;
+   osInitState();
+   for(const [dialect,data] of Object.entries(osSpeech))source.dialects[dialect]=data.grammar.join('；');
+   Object.assign(screens,{home:osHome,contacts:osContacts,chat:osChat,group:osGroupChat});
+@@ -11179,7 +11223,45 @@ function bootPhoneExperience() {
      const focused=document.activeElement?.closest('form');
      if(state===current&&!focused&&!$('modal').open) render();else osSyncIsland();
    };

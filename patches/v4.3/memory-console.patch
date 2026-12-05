@@ -1,9 +1,19 @@
 --- a/scripts/金河县 · 记忆与控制台.js
 +++ b/scripts/金河县 · 记忆与控制台.js
-@@ -824,12 +824,118 @@
+@@ -602,7 +602,7 @@
+
+   function safeLsSet(key, value) {
+     try {
+-      hostPage.localStorage?.setItem(key, value);
++      hostPage.localStorage.setItem(key, value);
+       return true;
+     } catch {
+       return false;
+@@ -824,12 +824,115 @@
      void idbPut(store.scopeKey, JSON.parse(serialized));
    }
- 
+
+-  function loadGlobalApi() {
 +  let cachedPhoneChatApi = null;
 +  function normalizeApiBase(rawUrl) {
 +    return typeof rawUrl === 'string' ? rawUrl.trim().replace(/\/+$/, '') : '';
@@ -22,67 +32,64 @@
 +    const model = typeof c.model === 'string' ? c.model.trim() : '';
 +    const apiKey = typeof c.key === 'string' ? c.key.trim() : '';
 +    if (!baseUrl && !model && !apiKey) return null;
-+    return { baseUrl, model, apiKey };
++    return { baseUrl, model, apiKey, forward: forward || 'self' };
 +  }
-+  function readPhoneIdbApi() {
++  function readIdbRecordState(dbName, storeName, key) {
 +    return new Promise(resolve => {
++      const failed = { state: 'failed' };
 +      try {
 +        const factory = hostPage.indexedDB || globalThis.indexedDB;
-+        if (!factory) return resolve(null);
-+        const req = factory.open('jinhe-phone-storage-v1');
-+        let aborted = false;
++        if (!factory) return resolve({ state: 'legacy' });
++        const req = factory.open(dbName);
++        let cancelled = false;
++        req.onblocked = req.onerror = () => { cancelled = true; resolve(failed); };
 +        req.onupgradeneeded = ev => {
-+          aborted = true;
-+          try { ev?.target?.transaction?.abort(); } catch {}
-+          try { req.result?.close?.(); } catch {}
-+          resolve(null);
++          ev.target.transaction.abort();
++          cancelled = true;
++          resolve({ state: 'legacy' });
 +        };
 +        req.onsuccess = () => {
-+          if (aborted) return;
 +          const db = req.result;
-+          let settled = false;
-+          const finish = val => {
-+            if (settled) return;
-+            settled = true;
-+            try { db?.close?.(); } catch {}
-+            resolve(val);
-+          };
++          if (cancelled) return db.close();
++          const finish = result => { db.close(); resolve(result); };
 +          try {
-+            if (!db?.objectStoreNames?.contains?.('records')) return finish(null);
-+            const tx = db.transaction('records', 'readonly');
-+            const getReq = tx.objectStore('records').get('jinhe-phone-api-settings-v1');
-+            let result = null;
-+            getReq.onsuccess = () => { result = getReq.result ?? null; };
-+            getReq.onerror = () => finish(null);
++            if (!db.objectStoreNames.contains(storeName)) return finish({ state: 'legacy' });
++            const tx = db.transaction(storeName, 'readonly');
++            const get = tx.objectStore(storeName).get(key);
++            let result = failed;
++            get.onsuccess = () => {
++              result = get.result === undefined ? { state: 'missing' } : { state: 'record', value: get.result };
++            };
++            get.onerror = tx.onerror = tx.onabort = () => finish(failed);
 +            tx.oncomplete = () => finish(result);
-+            tx.onerror = () => finish(null);
-+            tx.onabort = () => finish(null);
-+          } catch {
-+            finish(null);
-+          }
++          } catch { finish(failed); }
 +        };
-+        req.onerror = () => resolve(null);
-+      } catch {
-+        resolve(null);
-+      }
++      } catch { resolve(failed); }
 +    });
 +  }
-+  let phoneApiRefreshSeq = 0;
-+  async function refreshPhoneChatApi() {
-+    const seq = ++phoneApiRefreshSeq;
++  let phoneApiRefresh = null;
++  let phoneIdbOwned = false;
++  function refreshPhoneChatApi() {
++    if (!phoneApiRefresh) phoneApiRefresh = loadPhoneChatApi().finally(() => { phoneApiRefresh = null; });
++    return phoneApiRefresh;
++  }
++  async function loadPhoneChatApi() {
 +    const extVerBefore = Number(hostPage.__jinhePhoneChatApiExtVer) || 0;
-+    const idbVal = await readPhoneIdbApi();
-+    if (seq !== phoneApiRefreshSeq) return cachedPhoneChatApi;
++    const key = 'jinhe-phone-api-settings-v1';
++    const result = await readIdbRecordState('jinhe-phone-storage-v1', 'records', key);
 +    const extVerAfter = Number(hostPage.__jinhePhoneChatApiExtVer) || 0;
 +    if (extVerAfter !== extVerBefore) {
 +      return readPhoneChatApi();
 +    }
-+    const next = extractPhoneChatApi(idbVal)
-+      || extractPhoneChatApi(safeLsGet('jinhe-phone-api-settings-v1'));
++    if (result.state === 'failed') return readPhoneChatApi();
++    const stamp = safeJsonParse(safeLsGet('jinhe_phone_sync_meta_v2'), {})?.[key];
++    if (result.state === 'record' || result.state === 'missing') phoneIdbOwned = true;
++    const legacy = result.state === 'legacy' && !phoneIdbOwned && !stamp?.deleted && stamp?.source !== 'idb';
++    const next = extractPhoneChatApi(legacy ? safeLsGet(key) : result.value);
 +    cachedPhoneChatApi = next || null;
 +    try {
 +      hostPage.__jinhePhoneChatApi = next
-+        ? { chat: { forward: 'self', base: next.baseUrl, model: next.model, key: next.apiKey } }
++        ? { chat: { forward: next.forward || 'self', base: next.baseUrl, model: next.model, key: next.apiKey } }
 +        : null;
 +    } catch {}
 +    return cachedPhoneChatApi;
@@ -97,15 +104,14 @@
 +      cachedPhoneChatApi = live || null;
 +      return cachedPhoneChatApi;
 +    }
-+    return cachedPhoneChatApi
-+      || extractPhoneChatApi(safeLsGet('jinhe-phone-api-settings-v1'));
++    return cachedPhoneChatApi;
 +  }
 +  void refreshPhoneChatApi().then(() => { try { if (drawerOpen) renderDrawer(); } catch {} });
 +
-   function loadGlobalApi() {
++  function loadGlobalApi(allowPhone = true) {
      const raw = safeJsonParse(safeLsGet(GLOBAL_API_STORAGE_KEY), {});
 +    const usePhoneApi = raw?.usePhoneApi !== false;
-+    const phoneApi = usePhoneApi ? readPhoneChatApi() : null;
++    const phoneApi = allowPhone && usePhoneApi ? readPhoneChatApi() : null;
 +    const ownBase = normalizeApiBase(raw?.baseUrl);
 +    const ownKey = typeof raw?.apiKey === 'string' ? raw.apiKey.trim() : '';
 +    const ownModel = typeof raw?.model === 'string' ? raw.model.trim() : '';
@@ -117,14 +123,15 @@
 +      baseUrl: usePhoneBundle ? phoneApi.baseUrl : ownBase,
 +      apiKey: usePhoneBundle ? phoneApi.apiKey : ownKey,
 +      model: usePhoneBundle ? phoneApi.model : ownModel,
++      forward: usePhoneBundle ? (phoneApi.forward || 'self') : (raw?.forward === 'relay' ? 'relay' : 'self'),
 +      source: usePhoneBundle ? 'phone' : 'own',
 +      usePhoneApi,
        maxTokens: clampInt(raw?.maxTokens, 256, 8192, 1200),
        temperature: Number.isFinite(Number(raw?.temperature))
          ? Math.min(1.5, Math.max(0, Number(raw.temperature)))
-@@ -838,16 +944,26 @@
+@@ -838,16 +941,27 @@
    }
- 
+
    function saveGlobalApi(patch) {
 -    const next = { ...loadGlobalApi(), ...(patch || {}) };
 -    next.baseUrl = String(next.baseUrl || '').trim();
@@ -141,19 +148,79 @@
 +    }
      next.apiKey = String(next.apiKey || '').trim();
      next.model = String(next.model || '').trim();
++    next.forward = next.forward === 'relay' ? 'relay' : 'self';
 +    next.usePhoneApi = next.usePhoneApi !== false;
      next.maxTokens = clampInt(next.maxTokens, 256, 8192, 1200);
      next.temperature = Number.isFinite(Number(next.temperature))
        ? Math.min(1.5, Math.max(0, Number(next.temperature)))
        : 0.3;
-     safeLsSet(GLOBAL_API_STORAGE_KEY, JSON.stringify(next));
+-    safeLsSet(GLOBAL_API_STORAGE_KEY, JSON.stringify(next));
 -    return next;
++    if (!safeLsSet(GLOBAL_API_STORAGE_KEY, JSON.stringify(next))) throw Error('副 API 设置保存失败，请检查浏览器存储空间后重试。');
 +    return loadGlobalApi();
    }
- 
+
    // ----------------------------- 文本清洗 -----------------------------
-@@ -1190,10 +1306,16 @@
- 
+@@ -1167,6 +1281,57 @@
+   }
+
+   // ----------------------------- 第 2 层：AI 精炼总结 -----------------------------
++  function relayBaseURL(config = {}) {
++    const raw = String(config.base || '').trim();
++    if (!raw) throw Error('请先填写接口地址。');
++    let url;
++    try {
++      url = new URL(raw);
++    } catch {
++      throw Error('接口地址需要是完整的 http:// 或 https:// 地址');
++    }
++    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
++      throw Error('请填写 HTTP(S) 接口地址，并把密钥放在对应输入框里');
++    }
++    if (/[?#]/.test(raw)) throw Error('代发时接口地址不能带查询参数或片段。');
++    let path = url.pathname.replace(/\/+$/, '').replace(/\/(?:chat\/completions|models|images\/generations)$/, '');
++    if (!/\/v\d+(?:beta\d*)?$/.test(path)) path += '/v1';
++    return url.origin + path;
++  }
++
++  async function requestCustomChat(api, messages, tokens, temperature) {
++    const model = api.model;
++    const sampling = /^(gpt-5|o[1-4](?:-|$))/i.test(model)
++      ? { max_completion_tokens: tokens } : { max_tokens: tokens, temperature };
++    const body = { model, messages, ...sampling };
++    const opts = { method: 'POST', signal: AbortSignal.timeout(45000) };
++    let endpoint;
++    if (api.forward === 'relay') {
++      opts.headers = hostPage.SillyTavern?.getContext?.()?.getRequestHeaders?.();
++      if (!opts.headers) throw new Error('酒馆未提供 getRequestHeaders，无法代发副 API 请求');
++      const reverseProxy = relayBaseURL({ base: api.baseUrl });
++      Object.assign(body, { chat_completion_source: 'openai', reverse_proxy: reverseProxy,
++        proxy_password: api.apiKey || '', stream: false });
++      opts.credentials = 'same-origin';
++      opts.redirect = 'error';
++      endpoint = '/api/backends/chat-completions/generate';
++    } else {
++      endpoint = normalizeOpenAiEndpoint(api.baseUrl);
++      opts.headers = { 'Content-Type': 'application/json' };
++      if (api.apiKey) opts.headers.Authorization = 'Bearer ' + api.apiKey;
++    }
++    opts.body = JSON.stringify(body);
++    const resp = await (hostPage.fetch || fetch).call(hostPage, endpoint, opts);
++    if (!resp.ok) throw new Error('副 API 请求失败（HTTP ' + resp.status + '）：' + (await resp.text()).slice(0, 120));
++    const data = await resp.json();
++    if (data?.error) throw new Error(data.error.message || (typeof data.error === 'string' ? data.error : JSON.stringify(data.error)));
++    const choice = data?.choices?.[0];
++    const content = choice?.message?.content ?? choice?.text ?? data?.content;
++    const text = Array.isArray(content) ? content.map(block => typeof block === 'string' ? block : block?.text || '').join('') : content;
++    if (typeof text !== 'string' || !text.trim()) throw new Error('副 API 未返回有效文本');
++    return text.trim();
++  }
++
+   function normalizeOpenAiEndpoint(rawBase) {
+     let url;
+     try {
+@@ -1190,35 +1355,20 @@
+
    async function callSummaryModel(store, sysPrompt, userPrompt) {
      if (store.settings.provider === 'custom') {
 +      await refreshPhoneChatApi();
@@ -161,15 +228,43 @@
        if (!api.baseUrl || !api.model) {
          throw new Error('请先在「设置与诊断」填写独立副 API 的地址和模型名称');
        }
+-      const endpoint = normalizeOpenAiEndpoint(api.baseUrl);
+-      const headers = { 'Content-Type': 'application/json' };
+-      if (api.apiKey) headers.Authorization = `Bearer ${api.apiKey}`;
+-      const res = await fetch(endpoint, {
+-        method: 'POST',
+-        headers,
+-        signal: AbortSignal.timeout(45000),
+-        body: JSON.stringify({
+-          model: api.model,
+-          temperature: api.temperature,
+-          max_tokens: api.maxTokens,
+-          messages: [
+-            { role: 'system', content: sysPrompt },
+-            { role: 'user', content: userPrompt },
+-          ],
+-        }),
+-      });
+-      if (!res.ok) {
+-        const errBody = await res.text().catch(() => '');
+-        throw new Error(`副 API 请求失败 (${res.status})：${errBody.slice(0, 120) || res.statusText}`);
 +      if (!api.apiKey && !isLocalApiEndpoint(api.baseUrl)) {
 +        throw new Error(api.source === 'phone'
 +          ? '当前已启用复用九号机副 API，但未读取到密钥（请在九号机勾选「记住密钥」，或取消复用后在控制台单独填写）'
 +          : '请先在「设置与诊断」填写副 API 的 API Key');
-+      }
-       const endpoint = normalizeOpenAiEndpoint(api.baseUrl);
-       const headers = { 'Content-Type': 'application/json' };
-       if (api.apiKey) headers.Authorization = `Bearer ${api.apiKey}`;
-@@ -1781,7 +1903,17 @@
+       }
+-      const data = await res.json();
+-      const text = data?.choices?.[0]?.message?.content ?? data?.choices?.[0]?.text ?? '';
+-      if (!String(text).trim()) throw new Error('副 API 未返回有效摘要文本');
+-      return String(text);
++      return requestCustomChat(api, [
++        { role: 'system', content: sysPrompt },
++        { role: 'user', content: userPrompt },
++      ], api.maxTokens, api.temperature);
+     }
+
+     const genRaw = typeof generateRaw === 'function'
+@@ -1781,7 +1931,17 @@
      }),
      getGlobalApi: () => {
        const api = loadGlobalApi();
@@ -188,7 +283,7 @@
      },
      updateGlobalApi: patch => {
        const saved = saveGlobalApi(patch);
-@@ -1909,6 +2041,7 @@
+@@ -1909,6 +2069,7 @@
        if (tab) activeTab = tab;
        drawerOpen = true;
        renderDrawer();
@@ -196,7 +291,7 @@
      },
      closeDrawer: () => {
        drawerOpen = false;
-@@ -2236,6 +2369,29 @@
+@@ -2236,6 +2397,29 @@
              <div class="jhm-card-title">当前出行载具</div>
              <select class="jhm-select" data-jhm="u-pick-vehicle">${vehOpts}</select>
              ${activeVeh?.note ? `<div class="jhm-meta">${esc(activeVeh.note)}</div>` : ''}
@@ -226,39 +321,83 @@
            </div>
            <div class="jhm-card">
              <div class="jhm-card-title">名下产业派驻经营</div>
-@@ -2571,10 +2727,12 @@
+@@ -2571,10 +2755,13 @@
          })() : ''}
          <form class="jhm-card" data-jhm-form="save-api">
            <div class="jhm-card-title">独立副 API 配置（全局共用，仅浏览器本地保存）</div>
-+          <label class="jhm-check"><input type="checkbox" name="usePhoneApi" ${api.usePhoneApi !== false ? 'checked' : ''}> 自动复用九号随身机聊天 API（开启后自动共用九号机配置）</label>
-+          ${api.phoneSummary ? `<div class="jhm-meta">九号机已检测到：${esc(api.phoneSummary)}</div>` : '<div class="jhm-meta">提示：若需自动读取九号机密钥，请确保九号机 AI 设置里已勾选「记住密钥」。</div>'}
-           <label class="jhm-label">接口地址（Base URL）<input class="jhm-input" name="baseUrl" value="${esc(api.baseUrl)}" placeholder="https://api.deepseek.com"></label>
-           <label class="jhm-label">模型名（Model）<input class="jhm-input" name="model" value="${esc(api.model)}" placeholder="deepseek-chat / gpt-4o-mini"></label>
-           <label class="jhm-label">API Key${api.hasKey ? '（已存 ' + esc(api.apiKeyMasked) + '，留空保持不变）' : ''}<input class="jhm-input" type="password" name="apiKey" value="" placeholder="sk-..."></label>
+-          <label class="jhm-label">接口地址（Base URL）<input class="jhm-input" name="baseUrl" value="${esc(api.baseUrl)}" placeholder="https://api.deepseek.com"></label>
+-          <label class="jhm-label">模型名（Model）<input class="jhm-input" name="model" value="${esc(api.model)}" placeholder="deepseek-chat / gpt-4o-mini"></label>
+-          <label class="jhm-label">API Key${api.hasKey ? '（已存 ' + esc(api.apiKeyMasked) + '，留空保持不变）' : ''}<input class="jhm-input" type="password" name="apiKey" value="" placeholder="sk-..."></label>
 -          <div class="jhm-row"><button type="submit" class="jhm-btn">保存副 API</button></div>
++          <label class="jhm-check"><input type="checkbox" name="usePhoneApi" ${api.usePhoneApi !== false ? 'checked' : ''}> 自动复用九号随身机聊天 API（开启后自动共用九号机配置）</label>
++          <div class="jhm-meta" data-api-source></div>
++          <label class="jhm-label">接口地址（Base URL）<input class="jhm-input" name="baseUrl" placeholder="https://api.deepseek.com"></label>
++          <label class="jhm-label">模型名（Model）<input class="jhm-input" name="model" placeholder="deepseek-chat / gpt-4o-mini"></label>
++          <label class="jhm-label">API Key<input class="jhm-input" type="password" name="apiKey"></label>
++          <label class="jhm-label">请求方式<select class="jhm-select" name="forward"><option value="self">浏览器直连</option><option value="relay">酒馆代发</option></select></label>
 +          <div class="jhm-row"><button type="submit" class="jhm-btn jhm-btn-pri">保存副 API</button><button type="button" class="jhm-btn" data-jhm="sync-phone-api">从九号机一键填入</button></div>
          </form>
          <div class="jhm-card">
            <div class="jhm-card-head"><span class="jhm-card-title">注入预算与实时预览</span><span class="jhm-spacer"></span><span class="jhm-meta">共 ${totalDynChars} 字 · ${uSnap?.metrics?.lastInjectMs ?? 0} ms</span></div>
-@@ -2621,6 +2779,33 @@
+@@ -2589,6 +2776,7 @@
+
+     const previousScroll = renderedTab === activeTab ? (drawerEl.querySelector?.('.jhm-body')?.scrollTop ?? 0) : 0;
+     renderedTab = activeTab;
++    const draft = drawerEl.querySelector('[data-jhm-form="save-api"][data-edited="yes"]');
+     drawerEl.innerHTML = `
+       <div class="jhm-head">
+         <h3>金河宇宙控制台</h3>
+@@ -2604,6 +2792,38 @@
+       <div class="jhm-body">${bodyHtml}</div>`;
+     const body = drawerEl.querySelector?.('.jhm-body');
+     if (body) body.scrollTop = previousScroll;
++    const apiForm = drawerEl.querySelector('[data-jhm-form="save-api"]');
++    if (apiForm && draft) apiForm.replaceWith(draft);
++    else if (apiForm) {
++      showApiDraft(apiForm);
++    }
++  }
++
++  function showApiDraft(form, copy) {
++    form.oninput = () => {
++      form.dataset.edited = 'yes';
++      form.dataset.revision = String(Number(form.dataset.revision || 0) + 1);
++    };
++    const fields = form.elements;
++    if (copy) {
++      fields.usePhoneApi.checked = false;
++      form.dataset.edited = 'yes';
++    }
++    const reuse = fields.usePhoneApi.checked;
++    const phone = reuse ? readPhoneChatApi() : null;
++    const config = copy || phone || loadGlobalApi(false);
++    fields.baseUrl.value = config.baseUrl;
++    fields.model.value = config.model;
++    fields.forward.value = config.forward;
++    fields.apiKey.value = copy?.apiKey || '';
++    fields.apiKey.placeholder = config.apiKey && !copy ? '已保存 ····' + config.apiKey.slice(-4) : '请输入 API Key';
++    fields.baseUrl.readOnly = fields.model.readOnly = fields.apiKey.readOnly = reuse;
++    fields.forward.disabled = reuse;
++    form.dataset.copied = copy ? 'yes' : '';
++    const source = phone ? '复用九号机，Key 取自手机设置' : reuse ? '九号机无自填配置，当前使用独立配置及其 Key' : '独立配置及其 Key';
++    const mode = config.forward === 'relay' ? '酒馆代发' : '浏览器直连';
++    form.querySelector('[data-api-source]').textContent = source + ' · ' + mode +
++      (copy ? ' · 已填入草稿，保存后生效' : reuse ? ' · 取消勾选可编辑独立配置' : ' · 保存后生效');
+   }
+
+   function handleDrawerClick(event) {
+@@ -2621,6 +2841,26 @@
          storyMode = 'all';
          return renderDrawer();
        }
 +      if (act === 'sync-phone-api') {
-+        setStatus('正在从九号随身机读取配置…');
-+        void refreshPhoneChatApi().then(p => {
-+          if (!p || (!p.baseUrl && !p.model)) {
-+            setStatus('未检测到九号随身机 API 配置（请确认九号机 AI 设置里选择“自填接口”或“后端转发”并填好地址和模型，且已保存）', 'err');
-+            return renderDrawer();
-+          }
-+          engine.updateGlobalApi({
-+            baseUrl: p.baseUrl,
-+            model: p.model,
-+            apiKey: p.apiKey || '',
-+            usePhoneApi: true,
-+          });
-+          setStatus(p.apiKey ? '已从九号随身机同步副 API 配置（含 Key）' : '已同步地址和模型（九号机未勾选「记住密钥」，如需在此使用请补填一次 API Key）', 'ok');
-+          renderDrawer();
++        const form = btn.closest('form');
++        if (!form) return;
++        const revision = form.dataset.revision;
++        void refreshPhoneChatApi().then(phone => {
++          if (!form.isConnected || revision !== form.dataset.revision) return;
++          if (phone) showApiDraft(form, phone);
++          else form.querySelector('[data-api-source]').textContent = '未读取到九号机自填 API，请先在九号机保存配置。';
 +        });
 +        return;
 +      }
@@ -274,7 +413,25 @@
        if (act === 'sync-now') {
          const scope = getChatScope();
          setStatus('正在刷新正文与 MVU 索引…');
-@@ -2983,13 +3168,32 @@
+@@ -2881,6 +3121,17 @@
+
+   function handleDrawerChange(event) {
+     const el = event.target;
++    if (el?.name === 'usePhoneApi' && el.form?.dataset.jhmForm === 'save-api') {
++      el.form.oninput?.();
++      showApiDraft(el.form);
++      return;
++    }
++    if (el?.name === 'forward' && el.form?.dataset.jhmForm === 'save-api') {
++      el.form.oninput?.();
++      el.form.querySelector('[data-api-source]').textContent = '独立配置及其 Key · ' +
++        (el.value === 'relay' ? '酒馆代发' : '浏览器直连') + ' · 保存后生效';
++      return;
++    }
+     if (el?.dataset?.jhm === 'pick-person') {
+       selectedPersonKey = el.value;
+       renderDrawer();
+@@ -2983,13 +3234,35 @@
          });
          setStatus('记忆引擎设置已保存', 'ok');
        } else if (kind === 'save-api') {
@@ -286,14 +443,17 @@
          const rawKey = String(fd.get('apiKey') || '').trim();
 -        if (rawKey) patch.apiKey = rawKey;
 +        const patch = usePhone
-+          ? { usePhoneApi: true, ...(rawKey ? { baseUrl: String(fd.get('baseUrl') || ''), model: String(fd.get('model') || ''), apiKey: rawKey } : {}) }
++          ? { usePhoneApi: true }
 +          : {
 +              baseUrl: String(fd.get('baseUrl') || ''),
 +              model: String(fd.get('model') || ''),
++              forward: fd.get('forward'),
 +              usePhoneApi: false,
-+              ...(rawKey ? { apiKey: rawKey } : {}),
++              ...(rawKey || form.dataset.copied ? { apiKey: rawKey } : {}),
 +            };
++        form.oninput?.();
          engine.updateGlobalApi(patch);
++        delete form.dataset.edited;
 +      } else if (kind === 'u-add-vehicle') {
 +        const u = getUniverseEngine();
 +        if (u) {

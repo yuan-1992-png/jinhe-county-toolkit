@@ -30,7 +30,7 @@
      base.enabledModIds = Array.isArray(raw.enabledModIds)
        ? [...new Set(raw.enabledModIds.filter(id => typeof id === 'string' && id.trim()))]
 @@ -972,6 +987,9 @@
- 
+
    function getAvailableVehicles(store) {
      const map = new Map(BASE_VEHICLES.map(v => [v.id, { ...v, source: 'core' }]));
 +    for (const v of (Array.isArray(store.customVehicles) ? store.customVehicles : [])) {
@@ -39,9 +39,84 @@
      for (const mod of getEnabledMods(store)) {
        for (const v of mod.vehicles) {
          map.set(v.id, { ...v, source: mod.manifest.id, modName: mod.manifest.name });
-@@ -1514,14 +1532,77 @@
+@@ -1209,51 +1227,44 @@
    }
- 
+
+   // ----------------------------- 自建内容 Mod 打包工坊（只读九号机 IDB） -----------------------------
+-  function readIdbRecordReadonly(dbName, storeName, key) {
++  function readIdbRecordState(dbName, storeName, key) {
+     return new Promise(resolve => {
++      const failed = { state: 'failed' };
+       try {
+         const factory = hostPage.indexedDB || globalThis.indexedDB;
+-        if (!factory) return resolve(null);
++        if (!factory) return resolve({ state: 'legacy' });
+         const req = factory.open(dbName);
+-        let aborted = false;
++        let cancelled = false;
++        req.onblocked = req.onerror = () => { cancelled = true; resolve(failed); };
+         req.onupgradeneeded = ev => {
+-          aborted = true;
+-          try { ev?.target?.transaction?.abort(); } catch {}
+-          try { req.result?.close?.(); } catch {}
+-          resolve(null);
++          ev.target.transaction.abort();
++          cancelled = true;
++          resolve({ state: 'legacy' });
+         };
+         req.onsuccess = () => {
+-          if (aborted) return;
+           const db = req.result;
+-          const closeDb = () => { try { db?.close?.(); } catch {} };
+-          let settled = false;
+-          const finish = val => {
+-            if (settled) return;
+-            settled = true;
+-            closeDb();
+-            resolve(val);
+-          };
++          if (cancelled) return db.close();
++          const finish = result => { db.close(); resolve(result); };
+           try {
+-            if (!db?.objectStoreNames?.contains?.(storeName)) return finish(null);
++            if (!db.objectStoreNames.contains(storeName)) return finish({ state: 'legacy' });
+             const tx = db.transaction(storeName, 'readonly');
+-            const getReq = tx.objectStore(storeName).get(key);
+-            let result = null;
+-            getReq.onsuccess = () => { result = getReq.result ?? null; };
+-            getReq.onerror = () => finish(null);
++            const get = tx.objectStore(storeName).get(key);
++            let result = failed;
++            get.onsuccess = () => {
++              result = get.result === undefined ? { state: 'missing' } : { state: 'record', value: get.result };
++            };
++            get.onerror = tx.onerror = tx.onabort = () => finish(failed);
+             tx.oncomplete = () => finish(result);
+-            tx.onerror = () => finish(null);
+-            tx.onabort = () => finish(null);
+-          } catch {
+-            finish(null);
+-          }
++          } catch { finish(failed); }
+         };
+-        req.onerror = () => resolve(null);
+-      } catch {
+-        resolve(null);
+-      }
++      } catch { resolve(failed); }
+     });
+   }
+
++  async function readIdbRecordReadonly(dbName, storeName, key) {
++    return (await readIdbRecordState(dbName, storeName, key)).value ?? null;
++  }
++
+   function readIdbAllReadonly(dbName, storeName) {
+     return new Promise(resolve => {
+       try {
+@@ -1514,14 +1525,135 @@
+   }
+
    // ----------------------------- 可选副 API：异步金河早报 / 贴吧热帖 -----------------------------
 +  let cachedPhoneChatApi = null;
 +  function normalizeApiBase(rawUrl) {
@@ -61,24 +136,31 @@
 +    const model = typeof c.model === 'string' ? c.model.trim() : '';
 +    const apiKey = typeof c.key === 'string' ? c.key.trim() : '';
 +    if (!baseUrl && !model && !apiKey) return null;
-+    return { baseUrl, model, apiKey };
++    return { baseUrl, model, apiKey, forward: forward || 'self' };
 +  }
-+  let phoneApiRefreshSeq = 0;
-+  async function refreshPhoneChatApi() {
-+    const seq = ++phoneApiRefreshSeq;
++  let phoneApiRefresh = null;
++  let phoneIdbOwned = false;
++  function refreshPhoneChatApi() {
++    if (!phoneApiRefresh) phoneApiRefresh = loadPhoneChatApi().finally(() => { phoneApiRefresh = null; });
++    return phoneApiRefresh;
++  }
++  async function loadPhoneChatApi() {
 +    const extVerBefore = Number(hostPage.__jinhePhoneChatApiExtVer) || 0;
-+    const idbVal = await readIdbRecordReadonly(PHONE_STORAGE_DB, PHONE_STORAGE_STORE, 'jinhe-phone-api-settings-v1');
-+    if (seq !== phoneApiRefreshSeq) return cachedPhoneChatApi;
++    const key = 'jinhe-phone-api-settings-v1';
++    const result = await readIdbRecordState('jinhe-phone-storage-v1', 'records', key);
 +    const extVerAfter = Number(hostPage.__jinhePhoneChatApiExtVer) || 0;
 +    if (extVerAfter !== extVerBefore) {
 +      return readPhoneChatApi();
 +    }
-+    const next = extractPhoneChatApi(idbVal)
-+      || extractPhoneChatApi(safeLsGet('jinhe-phone-api-settings-v1'));
++    if (result.state === 'failed') return readPhoneChatApi();
++    const stamp = safeJsonParse(safeLsGet('jinhe_phone_sync_meta_v2'), {})?.[key];
++    if (result.state === 'record' || result.state === 'missing') phoneIdbOwned = true;
++    const legacy = result.state === 'legacy' && !phoneIdbOwned && !stamp?.deleted && stamp?.source !== 'idb';
++    const next = extractPhoneChatApi(legacy ? safeLsGet(key) : result.value);
 +    cachedPhoneChatApi = next || null;
 +    try {
 +      hostPage.__jinhePhoneChatApi = next
-+        ? { chat: { forward: 'self', base: next.baseUrl, model: next.model, key: next.apiKey } }
++        ? { chat: { forward: next.forward || 'self', base: next.baseUrl, model: next.model, key: next.apiKey } }
 +        : null;
 +    } catch {}
 +    return cachedPhoneChatApi;
@@ -93,8 +175,7 @@
 +      cachedPhoneChatApi = live || null;
 +      return cachedPhoneChatApi;
 +    }
-+    return cachedPhoneChatApi
-+      || extractPhoneChatApi(safeLsGet('jinhe-phone-api-settings-v1'));
++    return cachedPhoneChatApi;
 +  }
 +
    function readGlobalApiConfig() {
@@ -112,63 +193,197 @@
 +      baseUrl: usePhoneBundle ? phoneApi.baseUrl : ownBase,
 +      apiKey: usePhoneBundle ? phoneApi.apiKey : ownKey,
 +      model: usePhoneBundle ? phoneApi.model : ownModel,
++      forward: usePhoneBundle ? (phoneApi.forward || 'self') : (raw?.forward === 'relay' ? 'relay' : 'self'),
 +      source: usePhoneBundle ? 'phone' : 'own',
 +      usePhoneApi,
      };
    }
 +  void refreshPhoneChatApi().then(() => { try { notifyListeners(); } catch {} });
- 
++
++  function relayBaseURL(config = {}) {
++    const raw = String(config.base || '').trim();
++    if (!raw) throw Error('请先填写接口地址。');
++    let url;
++    try {
++      url = new URL(raw);
++    } catch {
++      throw Error('接口地址需要是完整的 http:// 或 https:// 地址');
++    }
++    if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
++      throw Error('请填写 HTTP(S) 接口地址，并把密钥放在对应输入框里');
++    }
++    if (/[?#]/.test(raw)) throw Error('代发时接口地址不能带查询参数或片段。');
++    let path = url.pathname.replace(/\/+$/, '').replace(/\/(?:chat\/completions|models|images\/generations)$/, '');
++    if (!/\/v\d+(?:beta\d*)?$/.test(path)) path += '/v1';
++    return url.origin + path;
++  }
++
++  async function requestCustomChat(api, messages, tokens, temperature) {
++    const model = api.model;
++    const sampling = /^(gpt-5|o[1-4](?:-|$))/i.test(model)
++      ? { max_completion_tokens: tokens } : { max_tokens: tokens, temperature };
++    const body = { model, messages, ...sampling };
++    const opts = { method: 'POST', signal: AbortSignal.timeout(45000) };
++    let endpoint;
++    if (api.forward === 'relay') {
++      opts.headers = hostPage.SillyTavern?.getContext?.()?.getRequestHeaders?.();
++      if (!opts.headers) throw new Error('酒馆未提供 getRequestHeaders，无法代发副 API 请求');
++      const reverseProxy = relayBaseURL({ base: api.baseUrl });
++      Object.assign(body, { chat_completion_source: 'openai', reverse_proxy: reverseProxy,
++        proxy_password: api.apiKey || '', stream: false });
++      opts.credentials = 'same-origin';
++      opts.redirect = 'error';
++      endpoint = '/api/backends/chat-completions/generate';
++    } else {
++      endpoint = normalizeOpenAiEndpoint(api.baseUrl);
++      opts.headers = { 'Content-Type': 'application/json' };
++      if (api.apiKey) opts.headers.Authorization = 'Bearer ' + api.apiKey;
++    }
++    opts.body = JSON.stringify(body);
++    const resp = await (hostPage.fetch || fetch).call(hostPage, endpoint, opts);
++    if (!resp.ok) throw new Error('副 API 请求失败（HTTP ' + resp.status + '）：' + (await resp.text()).slice(0, 120));
++    const data = await resp.json();
++    if (data?.error) throw new Error(data.error.message || (typeof data.error === 'string' ? data.error : JSON.stringify(data.error)));
++    const choice = data?.choices?.[0];
++    const content = choice?.message?.content ?? choice?.text ?? data?.content;
++    const text = Array.isArray(content) ? content.map(block => typeof block === 'string' ? block : block?.text || '').join('') : content;
++    if (typeof text !== 'string' || !text.trim()) throw new Error('副 API 未返回有效文本');
++    return text.trim();
++  }
+
    function normalizeOpenAiEndpoint(rawBase) {
      let url;
-@@ -1546,7 +1627,7 @@
- 
+@@ -1546,7 +1678,7 @@
+
    function hasValidGlobalApiConfig() {
      const cfg = readGlobalApiConfig();
 -    return Boolean(cfg.baseUrl && cfg.apiKey && cfg.model);
 +    return Boolean(cfg.baseUrl && cfg.model && (cfg.apiKey || isLocalApiEndpoint(cfg.baseUrl)));
    }
- 
+
    function buildGazettePromptFacts(store, stat) {
-@@ -1608,11 +1689,20 @@
+@@ -1607,63 +1739,51 @@
+     if (isGazetteGenerating) {
        return { ok: false, error: '早报正在后台生成中，请稍候片刻' };
      }
-     const store = requireActiveWorld();
-+    await refreshPhoneChatApi();
-     const cfg = readGlobalApiConfig();
+-    const store = requireActiveWorld();
+-    const cfg = readGlobalApiConfig();
 -    if (!cfg.baseUrl || !cfg.apiKey || !cfg.model) {
-+    if (!cfg.baseUrl || !cfg.model) {
-       return {
-         ok: false,
+-      return {
+-        ok: false,
 -        error: '尚未配置独立副 API（请先在「设置与诊断」页填写 Base URL、模型名与 API Key）',
-+        error: '尚未配置独立副 API（请先在「设置与诊断」页填写 Base URL 与模型名）',
-+      };
-+    }
-+    if (!cfg.apiKey && !isLocalApiEndpoint(cfg.baseUrl)) {
-+      return {
-+        ok: false,
-+        error: cfg.source === 'phone'
-+          ? '当前已启用复用九号机副 API，但未读取到密钥（请在九号机勾选「记住密钥」，或取消复用后单独填写）'
-+          : '尚未配置独立副 API 的 API Key（请先在「设置与诊断」页补填）',
-       };
-     }
- 
-@@ -1633,12 +1723,11 @@
- 
+-      };
+-    }
+-
+-    const fetchFn = typeof hostPage.fetch === 'function' ? hostPage.fetch.bind(hostPage) : (typeof fetch === 'function' ? fetch : null);
+-    if (!fetchFn) {
+-      return { ok: false, error: '当前运行环境不支持 fetch 网络调用' };
+-    }
+-
+-    const lastId = getLastIdSafe();
+-    const stat = readLatestCountyStat(lastId) || {};
+-    const { cal, userContent } = buildGazettePromptFacts(store, stat);
+-    let endpoint;
+-    try {
+-      endpoint = normalizeOpenAiEndpoint(cfg.baseUrl);
+-    } catch (err) {
+-      return { ok: false, error: err.message };
+-    }
+-
      isGazetteGenerating = true;
      try {
-+      const fetchHeaders = { 'Content-Type': 'application/json' };
-+      if (cfg.apiKey) fetchHeaders.Authorization = `Bearer ${cfg.apiKey}`;
-       const fetchOpts = {
-         method: 'POST',
+-      const fetchOpts = {
+-        method: 'POST',
 -        headers: {
 -          'Content-Type': 'application/json',
 -          Authorization: `Bearer ${cfg.apiKey}`,
 -        },
-+        headers: fetchHeaders,
-         body: JSON.stringify({
-           model: cfg.model,
-           temperature: 0.7,
-@@ -2842,6 +2931,35 @@
+-        body: JSON.stringify({
+-          model: cfg.model,
+-          temperature: 0.7,
+-          max_tokens: 450,
+-          messages: [
+-            {
+-              role: 'system',
+-              content: '你是《金河县》写实市井小报编辑兼贴吧吧主。请根据提供的公开街面信息，写一期贴近北方/川渝混合小县城烟火气的每日简报与贴吧热帖。只输出合法 JSON：{"headline":"一句话头版标题","items":["【县城早报】...","【金河贴吧热帖】...","【夜市风声】..."]}。绝对不要编造枪战黑帮等脱离现实的内容。',
+-            },
+-            {
+-              role: 'user',
+-              content: userContent,
+-            },
+-          ],
+-        }),
++      const scope = getChatScope();
++      const store = requireActiveWorld();
++      const lastId = getLastIdSafe(), worldRev = store.rev;
++      const checkScope = (durable) => {
++        if (!scope || getChatScope() !== scope || (activeScope && activeScope !== scope) || requireActiveWorld() !== store) {
++          throw Error('聊天已切换，已取消本次早报。');
++        }
++        const cached = safeJsonParse(safeLsGet(CHAT_CACHE_PREFIX + scope), null);
++        if (getLastIdSafe() !== lastId || store.rev !== worldRev || durable?.rev > worldRev || cached?.rev > worldRev) {
++          throw Error('楼层或存档已更新，已取消本次早报。');
++        }
+       };
+-      if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+-        fetchOpts.signal = AbortSignal.timeout(45000);
++      checkScope();
++      const stat = readLatestCountyStat(lastId) || {};
++      const { cal, userContent } = buildGazettePromptFacts(store, stat);
++      await refreshPhoneChatApi();
++      checkScope(await idbGet(scope));
++      const cfg = readGlobalApiConfig();
++      if (!cfg.baseUrl || !cfg.model) {
++        return {
++          ok: false,
++          error: '尚未配置独立副 API（请先在「设置与诊断」页填写 Base URL 与模型名）',
++        };
+       }
+-      const resp = await fetchFn(endpoint, fetchOpts);
+-      if (!resp.ok) {
+-        return { ok: false, error: `副 API 请求失败（HTTP ${resp.status}），请检查接口地址与模型名` };
++      if (!cfg.apiKey && !isLocalApiEndpoint(cfg.baseUrl)) {
++        return {
++          ok: false,
++          error: cfg.source === 'phone'
++            ? '当前已启用复用九号机副 API，但未读取到密钥（请在九号机勾选「记住密钥」，或取消复用后单独填写）'
++            : '尚未配置独立副 API 的 API Key（请先在「设置与诊断」页补填）',
++        };
+       }
+-      const data = await resp.json();
+-      const content = data?.choices?.[0]?.message?.content || '';
++
++      const content = await requestCustomChat(cfg, [
++        {
++          role: 'system',
++          content: '你是《金河县》写实市井小报编辑兼贴吧吧主。请根据提供的公开街面信息，写一期贴近北方/川渝混合小县城烟火气的每日简报与贴吧热帖。只输出合法 JSON：{"headline":"一句话头版标题","items":["【县城早报】...","【金河贴吧热帖】...","【夜市风声】..."]}。绝对不要编造枪战黑帮等脱离现实的内容。',
++        },
++        {
++          role: 'user',
++          content: userContent,
++        },
++      ], 450, 0.7);
+       const parsed = parseGazetteReply(content, cal);
+       if (!parsed.items.length) {
+         return { ok: false, error: '副 API 返回内容为空，未生成早报' };
+@@ -1678,13 +1798,14 @@
+         trigger,
+         createdAt: Date.now(),
+       };
++      checkScope(await idbGet(scope));
+       store.gazettes.push(issue);
+       store.lastGazetteDay = cal.day;
+       persistWorld(store);
+       notifyListeners();
+       return { ok: true, issue };
+-    } catch {
+-      return { ok: false, error: '副 API 网络请求异常，请检查跨域设置或接口连通性' };
++    } catch (error) {
++      return { ok: false, error: error?.message || '副 API 网络请求异常' };
+     } finally {
+       isGazetteGenerating = false;
+     }
+@@ -2842,6 +2963,35 @@
        if (!avail.some(v => v.id === vehicleId)) throw new Error('未找到指定的载具');
        store.activeVehicleId = vehicleId;
      }),
