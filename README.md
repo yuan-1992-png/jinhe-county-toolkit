@@ -1,6 +1,6 @@
 # 金河县角色卡补丁与扩展工具集
 
-为 SillyTavern 中的「金河县」角色卡提供分版本补丁、联动扩展和配套工具。补丁涉及宇宙内核、记忆与控制台、地图与县城小报、MVU 变量和世界书、回合资料、楼层状态栏及九号随身机。仓库也提供九号机设置跨端同步、瑟瑟小手机联动和 ComfyUI 工作流。
+为 SillyTavern 中的「金河县」角色卡提供分版本补丁、联动扩展和配套工具。补丁涉及宇宙内核、记忆与控制台、地图与县城小报、MVU 变量和世界书、回合资料、楼层状态栏及九号随身机。仓库也提供九号机设置跨端同步和瑟瑟小手机联动。
 
 目前最新适配为 **v4.3**，共收录八个版本的补丁。应用补丁前请准备对应版本的原版角色卡。
 
@@ -23,7 +23,7 @@
 | v1.9.4 | [补丁目录](patches/v1.9.4/) | 删除自建地产时联动撤回挂牌，钱包可清理残留挂牌 |
 | v1.9.3 | [补丁目录](patches/v1.9.3/) | 剧情日期追踪、绿泡泡联动、熟人重逢与状态栏修复 |
 | v1.8.7 | [补丁目录](patches/v1.8.7/) | 九号机宿主与界面、Zod、回合资料、状态栏 |
-| v1.6.4 | [补丁目录](patches/) | 初版模块补丁及一键合并预览 |
+| v1.6.4 | [补丁目录](patches/) | 初版模块补丁、一键合并预览及[旧版资料归档](https://github.com/yuan-1992-png/jinhe-county-toolkit/tree/archive/v1.6.4-assets) |
 
 **v1.8.7 及表中后续版本**使用对应目录的补丁。先备份原版导出并按 `baseline.json` 核对原始模块摘要，再逐个合并角色脚本、内嵌页面、状态栏正则或世界书条目。补丁按各自版本的原始模块生成，请为手头的角色卡选择同版本目录。
 
@@ -35,12 +35,11 @@ node scripts/apply.mjs original-card.json preview
 
 可选参数包括 `--world original-world.json`（单独加载的世界书）、`--task-prompts own-templates.json`（[自定义生图提示词模板](integrations/task-prompts.json)）、`--sese-phone original-sese.script.json`（V1.308 维护版脚本）和 `--sese-ledger original-ledger.script.json`（V1.165 台账生日保护）。
 
-## 独立扩展与工作流
+## 独立扩展与配套文件
 
 - **[九号机设置跨端同步](integrations/jinhe-phone-settings-sync/README.md)** 可单独安装到 SillyTavern，无需改动角色卡。它把白名单内的主题、壁纸、自建地点及部分接口配置同步到酒馆服务端，区分本机与远程 API 档案。设备密钥、聊天归档和悬浮球位置留在设备侧。扩展也修复 v1.8.7 起部分 iframe 中「手机自填，由酒馆代发」无法识别宿主的问题。
 - **[瑟瑟小手机适配脚本](integrations/sese-phone-1308.js)** 用于 V1.308 维护版与受支持的九号机版本联动。与跨设备设置同步独立使用。
-- **[衣柜](workflows/jianxia-wardrobe-api.json)** 和 **[自拍](workflows/jianxia-selfie-api.json)** 是 ComfyUI API 格式工作流，分别用于无模特平铺和人物出图，沿用剑侠 Krea2 工作流布局。
-- **[其他配套文件](integrations/)** 包括状态栏挂载脚本、台账生日保护和六类生图任务的提示词模板。v1.6.4 的规则说明见[世界书改动](docs/worldbook.md)。
+- **[其他配套文件](integrations/)** 包括状态栏挂载脚本、台账生日保护和六类生图任务的提示词模板。
 
 ## 运行回归测试
 
