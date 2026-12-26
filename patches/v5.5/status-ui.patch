@@ -1,0 +1,10 @@
+--- a/regex/金河县·同楼层状态栏.html
++++ b/regex/金河县·同楼层状态栏.html
+@@ -1847,5 +1847,6 @@
+         try { foldStore?.setItem('jinhe-hud-cast-panel', open ? 'open' : 'closed'); } catch {}
+       }
+-      setCastPanel(foldStore?.getItem('jinhe-hud-cast-panel') !== 'closed');
++      const savedCast = foldStore?.getItem('jinhe-hud-cast-panel');
++      setCastPanel(savedCast == null ? foldStore?.getItem('jinhe-hud-girls-collapsed') !== '1' : savedCast !== 'closed');
+       if (castToggleBtn) {
+         castToggleBtn.addEventListener('click', () => {

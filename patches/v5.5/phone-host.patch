@@ -1,0 +1,639 @@
+--- a/scripts/金河县 · 九号随身机.host.js
++++ b/scripts/金河县 · 九号随身机.host.js
+@@ -504,5 +504,5 @@
+     throw Error('请填写 HTTP(S) 接口地址，并把密钥放在对应输入框里');
+   }
+-  if (url.search || url.hash) throw Error('代发时接口地址请填不带查询参数或 # 片段的 Base URL。');
++  if (/[?#]/.test(raw)) throw Error('代发时接口地址请填不带查询参数或 # 片段的 Base URL。');
+   let path = url.pathname.replace(/\/+$/, '').replace(/\/(?:chat\/completions|models|images\/generations)$/, '');
+   if (!/\/v\d+(?:beta\d*)?$/.test(path)) path += '/v1';
+@@ -534,6 +534,8 @@
+ }
+
+-function phonePromptWithPreset(system, config, preset) {
+-  return phoneUsesPresetPrompts(config) && preset?.promptText
++function resolvePhonePromptWithPreset(system, config, preset) {
++  const injected = phoneUsesPresetPrompts(config) && Boolean(preset?.promptText?.trim());
++  if (config.testResult) config.testResult.presetInjected = injected;
++  return injected
+     ? withHostPresetPrompts(system, preset.promptText, config.presetPromptRole)
+     : system;
+@@ -551,5 +553,5 @@
+     };
+   }
+-  return requestChat(settings, phonePromptWithPreset(system, config, preset), messages, signal);
++  return requestChat(settings, resolvePhonePromptWithPreset(system, config, preset), messages, signal);
+ }
+
+@@ -561,5 +563,5 @@
+   const temperature = Number(config.temperature), tokens = Number(config.tokens);
+   // gpt-5 和 o1-o4 只吃 max_completion_tokens，带上 temperature 会被接口直接拒掉。
+-  const restricted = /^(gpt-5|o[1-4](?:-|$))/.test(model);
++  const restricted = /^(gpt-5|o[1-4](?:-|$))/i.test(model);
+   const body = {
+     chat_completion_source: 'openai',
+@@ -602,9 +604,9 @@
+     }
+   }
+-  body.messages[0].content = phonePromptWithPreset(system, config, resolvedPreset);
++  body.messages[0].content = resolvePhonePromptWithPreset(system, config, resolvedPreset);
+   let response;
+   try {
+     response = await fetch('/api/backends/chat-completions/generate', {
+-      method: 'POST',
++      method: 'POST', credentials: 'same-origin', redirect: 'error',
+       headers,
+       body: JSON.stringify(body),
+@@ -622,5 +624,5 @@
+   const data = await response.json();
+   if (data?.error) {
+-    const message = typeof data.error.message === 'string' ? data.error.message : '';
++    const message = typeof data.error === 'string' ? data.error : data.error.message;
+     throw Error(message ? '酒馆代发失败 · ' + message : '酒馆代发失败，请检查接口地址和密钥。');
+   }
+@@ -659,5 +661,5 @@
+ const phoneHtml=__JINHE_EMBEDDED_HTML__;
+ const hostPage=window.parent;
+-function createJinhePhoneStorage(page, notifyError) {
++function createJinhePhoneStorage(page, notifyError, notifyFrame) {
+   const shared = new Set([
+     'jinhe-phone-v142-design-2', 'jinhe-phone-custom-places-v1', 'jinhe-phone-image-presets-v1',
+@@ -669,4 +671,6 @@
+   ]);
+   const cache = new Map(), pending = new Map();
++  const apiKey = 'jinhe-phone-api-settings-v1';
++  let apiDeleted = false;
+   const loading = new Set();
+   let preparation = Promise.resolve();
+@@ -738,7 +742,36 @@
+   }
+
++  const syncStampKey = key => 'jinhe_phone_sync_meta_v2:' + key;
++  function readSyncMeta() {
++    try { return JSON.parse(page.localStorage.getItem('jinhe_phone_sync_meta_v2')) || {}; }
++    catch { return {}; }
++  }
++
++  const origin = page.crypto?.randomUUID?.() || Date.now() + '-' + Math.random();
++  function syncExternalStorage(key, value, stamp) {
++    try { page.__JINHE_PHONE_SYNC__?.onStorageWrite?.(key, value, 'idb', stamp); } catch {}
++    if (key === apiKey) publishPhoneApi(value);
++  }
++
++  function publishPhoneApi(value) {
++    page.__jinhePhoneChatApiExtVer = (Number(page.__jinhePhoneChatApiExtVer) || 0) + 1;
++    page.__jinhePhoneChatApi = null;
++    if (apiDeleted || value == null) return;
++    try {
++      const parsed = typeof value === 'string' ? JSON.parse(value) : value;
++      const c = parsed?.chat;
++      const forward = c?.forward?.trim() || 'self';
++      if (!c || !['self','relay'].includes(forward)) return;
++      page.__jinhePhoneChatApi = { chat: {
++        forward, base: String(c.base || '').trim().replace(/\/+$/, ''),
++        model: String(c.model || '').trim(), key: c.remember === false ? '' : String(c.key || '').trim(),
++      } };
++    } catch { /* 无效记录不能沿用旧接口。 */ }
++  }
++
+   function updateCache(key, value) {
+     if (value === null) cache.delete(key);
+     else cache.set(key, value);
++    if (typeof syncKey === 'string' && key === syncKey) syncArchiveVersion++;
+   }
+
+@@ -755,7 +788,8 @@
+         request.onsuccess = () => finish(request.result.filter(key => belongs(key, scope, legacy)));
+       });
+-      const loaded = new Map(), migrated = new Set();
++      const loaded = new Map(), migrated = new Set(), migrationStamps = new Map();
++      let loadedApiDeleted = false;
+       await transaction(copies.size || legacy ? 'readwrite' : 'readonly', store => {
+-        const wanted = new Set([...keys, ...copies.keys()]);
++        const wanted = new Set([apiKey, ...keys, ...copies.keys()]);
+         if (scope) wanted.add(scope);
+         if (legacy) { wanted.add(legacy); wanted.add(legacy + ':archive-owner'); }
+@@ -763,8 +797,19 @@
+         for (const key of wanted) {
+           const request = store.get(key);
+-          request.onsuccess = () => {
+-            const value = copies.get(key)?.at(-1)?.value;
++          const stamp = key === apiKey || (shared.has(key) && copies.has(key)) ? store.get(syncStampKey(key)) : null;
++          const load = () => {
++            const meta = stamp && readSyncMeta()[key];
++            const durable = stamp?.result;
++            if (key === apiKey) loadedApiDeleted = !!(durable?.deleted || meta?.deleted);
++            const owned = durable?.deleted || durable?.migrated || durable?.updatedAt != null || meta?.deleted;
++            const value = owned ? undefined : copies.get(key)?.at(-1)?.value;
+             if (request.result === undefined && value !== undefined) {
+               store.put(value, key);
++              if (stamp) {
++                const updatedAt = Number(meta?.updatedAt ?? meta) || Date.now();
++                const mark = { source: 'idb', migrated: true, updatedAt, origin, deleted: false };
++                store.put(mark, syncStampKey(key));
++                migrationStamps.set(key, mark);
++              }
+               migrated.add(key);
+             } else if (value !== undefined && request.result === value) {
+@@ -781,6 +826,11 @@
+             loaded.set(scope, archive);
+           };
++          (stamp || request).onsuccess = load;
+         }
+       }, copies.size > 0);
++      if (canLoad(apiKey)) {
++        apiDeleted = loadedApiDeleted;
++        publishPhoneApi(loaded.get(apiKey));
++      }
+       // Only clear old copies after the database has confirmed its transaction.
+       for (const key of migrated) {
+@@ -789,4 +839,5 @@
+         }
+       }
++      for (const [key, stamp] of migrationStamps) syncExternalStorage(key, loaded.get(key), stamp);
+       for (const key of cache.keys()) if (canLoad(key) && !loaded.has(key)) cache.delete(key);
+       for (const [key, value] of loaded) {
+@@ -807,5 +858,5 @@
+       }
+       for (const [key, values] of copies) {
+-        if (canLoad(key) && !cache.has(key)) cache.set(key, values.at(-1).value);
++        if (!shared.has(key) && canLoad(key) && !cache.has(key)) cache.set(key, values.at(-1).value);
+       }
+       if (legacy && !cache.has(scope) && cache.has(legacy) &&
+@@ -834,6 +885,6 @@
+   }
+
+-  function change(key, update, expected, optimistic) {
+-    let stored, written = false;
++  function change(key, update, expected, optimistic, migratingApi = false) {
++    let stored, committedStamp, written = false;
+     for (const changed of loading) changed.add(key);
+     if (optimistic) updateCache(key, update(expected));
+@@ -853,4 +904,16 @@
+                 else store.put(next, key);
+               }
++              if (shared.has(key)) {
++                const stamp = store.get(syncStampKey(key));
++                stamp.onsuccess = () => {
++                  if (migratingApi && (stored !== null || stamp.result?.deleted || readSyncMeta()[key]?.deleted)) {
++                    abort(Error('接口设置已更新，已取消旧存档迁移。'));
++                    return;
++                  }
++                  const updatedAt = Math.max(Date.now(), (Number(stamp.result?.updatedAt) || 0) + 1);
++                  committedStamp = { updatedAt, deleted: next === null, source: 'idb', origin };
++                  store.put(committedStamp, syncStampKey(key));
++                };
++              }
+               finish(next);
+             } catch (error) { abort(error); }
+@@ -858,5 +921,7 @@
+         }, key.endsWith(':jinhe-doctor-backup') || key.includes(':pending-payment:') || key.startsWith('jinhe-market-wallet-pending:'));
+         written = true;
++        if (key === apiKey) apiDeleted = value === null;
+         if (pending.get(key)?.task === task) updateCache(key, value);
++        syncExternalStorage(key, value, committedStamp);
+         return value;
+       } finally {
+@@ -868,8 +933,48 @@
+   }
+
++  function refreshKey(key) {
++    const task = schedule(key, async () => {
++      let deleted;
++      const value = await transaction('readonly', (records, finish) => {
++        const request = records.get(key);
++        if (key === apiKey) {
++          const stamp = records.get(syncStampKey(key));
++          stamp.onsuccess = () => {
++            deleted = !!(stamp.result?.deleted || readSyncMeta()[key]?.deleted);
++          };
++        }
++        request.onsuccess = () => finish(request.result ?? null);
++      });
++      if (pending.get(key)?.task !== task) return;
++      for (const changed of loading) changed.add(key);
++      const deletionChanged = key === apiKey && deleted !== apiDeleted;
++      if (key === apiKey) apiDeleted = deleted;
++      if (!deletionChanged && (cache.get(key) ?? null) === value) return;
++      updateCache(key, value);
++      if (key === apiKey) publishPhoneApi(value);
++      notifyFrame?.(key, key === apiKey && deleted ? null : value);
++    });
++    return task;
++  }
++
++  function onCommit(event) {
++    const refresh = event.detail.keys.filter(key => shared.has(key)).map(refreshKey);
++    event.detail.waitUntil?.(Promise.allSettled(refresh));
++  }
++  page.addEventListener?.('jinhe-phone-storage-commit', onCommit);
+   return {
+     prepare,
++    async refreshApi() {
++      await refreshKey(apiKey);
++      while (pending.has(apiKey)) await pending.get(apiKey).task;
++    },
++    isApiSettingsDeleted: () => apiDeleted,
++    migrateApiSettings: value => change(apiKey, () => String(value), null, false, true),
++    dispose: () => page.removeEventListener?.('jinhe-phone-storage-commit', onCommit),
+     getItem: key => cache.get(key) ?? null,
+-    setItem: (key, value) => change(key, () => String(value), cache.get(key) ?? null, true),
++    setItem: (key, value, expected) => change(key, stored => {
++      if (expected !== undefined && stored !== expected) throw Error('这份九号机数据已在别处修改，请重新打开设置后再保存。');
++      return String(value);
++    }, cache.get(key) ?? null, expected === undefined),
+     removeItem: key => change(key, () => null, cache.get(key) ?? null, true),
+     updateItem: (key, update) => change(key, update, cache.get(key) ?? null, false),
+@@ -883,4 +988,7 @@
+   if(activeFrame?.contentWindow?.showJinheHostStatus)activeFrame.contentWindow.showJinheHostStatus(message);
+   else if(!phoneStorageWarningShown){phoneStorageWarningShown=true;toastr.info(message);}
++}, (key, value) => {
++  if (key === 'jinhe-phone-api-settings-v1') phoneSessionConfigs.clear();
++  activeFrame?.contentWindow?.receiveJinheStorageChange?.(key, value);
+ });
+ const hostDocument=hostPage.document;
+@@ -923,11 +1031,14 @@
+ function readPhoneAuxConfig() {
+   try {
++    if (phoneStorage.isApiSettingsDeleted()) return null;
+     const settings = JSON.parse(phoneStorage.getItem('jinhe-phone-api-settings-v1') || 'null')?.chat;
+-    if (!settings || !['self','relay'].includes(settings.forward) || settings.remember !== true) return null;
++    if (!settings || !['self','relay'].includes(settings.forward)) return null;
+     if (settings.forward === 'self' && settings.provider !== 'openai') return null;
+     if (typeof settings.base !== 'string' || typeof settings.model !== 'string' || typeof settings.key !== 'string') return null;
+     const model = settings.model.trim();
+-    const key = settings.key.trim();
+-    if (!model || !key || !settings.base.trim()) return null;
++    const key = settings.remember === true ? settings.key.trim() : "";
++    if (!model || !settings.base.trim()) return null;
++    if (!key && !/^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(settings.base.trim())) return null;
++    if (settings.forward === 'relay') relayBaseURL(settings);
+     const address = parseBase(settings);
+     return { forward: settings.forward, provider:'openai', base:address.toString(), model, key };
+@@ -949,5 +1060,5 @@
+   if (disposed || !phoneStoryScope()) throw Error('请先进入当前金河卡的单人聊天。');
+   const url = new URL(endpoint);
+-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash ||
++  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || /[?#]/.test(endpoint) ||
+       !url.pathname.endsWith('/chat/completions')) {
+     throw Error('酒馆代发请填写不含用户名、密钥、查询参数或 # 片段的 HTTP(S) 地址。');
+@@ -969,5 +1080,10 @@
+   },
+   async request(system, user, {tokens, temperature, signal} = {}) {
+-    if (disposed || !phoneStoryScope()) throw Error('请先进入当前金河卡的单人聊天。');
++    const scope = phoneStoryScope();
++    if (disposed || !scope) throw Error('请先进入当前金河卡的单人聊天。');
++    await phoneStorage.refreshApi();
++    signal?.throwIfAborted();
++    const current = phoneStoryScope();
++    if (disposed || current?.chat !== scope.chat || current.character !== scope.character) throw Error('聊天已切换。');
+     const choice = JSON.parse(hostPage.localStorage.getItem('jinhe-memory-global-api-v1') || '{}');
+     if (choice.usePhoneApi !== true) throw Error('请先在控制台启用复用九号机接口。');
+@@ -987,4 +1103,280 @@
+ });
+
++const jinheSesePrefix = 'jinhe_sese_';
++const jinheNinePrefix = 'jinhe_nine_';
++const jinheSharedName = name => typeof name === 'string'
++  ? name.normalize('NFKC').replace(/\s+/g,'').toLowerCase() : '';
++let jinheSeseBusy = false;
++let syncKey = '', syncArchiveVersion = 0, lastSync = null, syncedScopeKey = '';
++function contactInputs(state) {
++  const entries = group => Object.entries(group || {}).map(([id,p])=>
++    [id,p?.name,p?.snapshot?.name,p?.present,p?.wechat_unlocked]);
++  return JSON.stringify([entries(state?.collection?.roster),entries(state?.active_girls)]);
++}
++let jinheSeseTimer = null;
++let jinheSesePendingFriends = null;
++let jinheSeseLastError = '';
++
++function jinheSesePlan(data,nine,sese,prior,cursors = {}) {
++  const byName = new Map();
++  const chats = new Map();
++  const nineFriends = new Set(data.friends);
++  const seseFriends = new Set(sese.friends.map(jinheSharedName));
++  for (const id of new Set([...data.knownIds,...data.presentIds])) {
++    const name = data.people[id]?.name?.trim();
++    const key = jinheSharedName(name);
++    if (!key || name.length > 60) continue;
++    const overlap = byName.has(key);
++    byName.set(key,overlap?null:{id,name});
++  }
++  for (const chat of sese.conversations) {
++    const key = jinheSharedName(chat.name);
++    if (key) chats.set(key,chats.has(key)?null:chat);
++  }
++  const synced = new Set(prior);
++  const addToNine = [], nineLines = [], seseUpdates = [];
++  const nineDone = [], seseDone = [], nextCursors = { ...cursors }, gaps = [];
++  function checkpoint(side, id, rows, identity) {
++    const ids = rows.map(identity).filter(Boolean);
++    const slot = side + ':' + id, previous = cursors[slot];
++    const index = previous ? ids.indexOf(previous) : -1;
++    if (previous && index < 0) gaps.push(side + ' / ' + id + ' 的同步游标已不在源历史中，可能有缺口。');
++    if (ids.length) nextCursors[slot] = ids.at(-1);
++    else delete nextCursors[slot];
++    return new Set(ids.slice(0, index + 1));
++  }
++  for (const [key,person] of byName) {
++    if (!person || chats.has(key)&&!chats.get(key)) continue;
++    const {id,name} = person;
++    const hasNine = nineFriends.has(id), hasSese = seseFriends.has(key);
++    const nineContact = 'contact:nine:'+id, seseContact = 'contact:sese:'+id;
++    const importFriend = hasSese&&!hasNine&&!synced.has(nineContact)&&nineFriends.size+addToNine.length<50;
++    const exportFriend = hasNine&&!hasSese&&!synced.has(seseContact);
++    if (importFriend) {addToNine.push(id);nineDone.push(nineContact);}
++    if (exportFriend) seseDone.push(seseContact);
++    if (hasNine&&hasSese) {nineDone.push(nineContact);seseDone.push(seseContact);}
++    if ((!hasNine&&!importFriend)||(!hasSese&&!exportFriend)) continue;
++
++    const left = Array.isArray(nine.chats[id])?nine.chats[id]:[], right = chats.get(key)?.messages||[];
++    const nineIds = new Set(left.map(line=>line.id)), seseIds = new Set(right.map(line=>line.id));
++    const toSese = [], toNine = [], nineTimes = [], seseTimes = [];
++    const leftById = new Map(left.map(line=>[line.id,line]));
++    const rightById = new Map(right.map(line=>[line.id,line]));
++    const nineId = line => line?.id || (line && JSON.stringify([line.role,line.at,line.text?.slice(0,160)]));
++    const oldLeft = checkpoint('九号机', id, left, line => !nineId(line)?.startsWith(jinheSesePrefix) && nineId(line));
++    const oldRight = checkpoint('小手机', id, right, line => line?.id && !line.id.startsWith(jinheNinePrefix) && line.id);
++    for (const line of left) {
++      if (!line || (line.role!=='user'&&line.role!=='assistant') || typeof line.text!=='string' || !line.text.trim() ||
++          !Number.isFinite(line.at)) continue;
++      const native = typeof line.id==='string'&&line.id || JSON.stringify([line.role,line.at,line.text.slice(0,160)]);
++      if (native.startsWith(jinheSesePrefix)) continue;
++      const mirrored = jinheNinePrefix+native;
++      const copy = rightById.get(mirrored);
++      if (copy && line.storyTime && line.storyTime !== copy.storyTime) seseTimes.push({id:mirrored,storyTime:line.storyTime});
++      else if (copy?.storyTime && !line.storyTime) nineTimes.push({id:native,storyTime:copy.storyTime});
++      const token = 'line:sese:'+id+':'+mirrored;
++      if (synced.has(token) || (oldLeft.has(native) && !copy)) continue;
++      if (!seseIds.has(mirrored)) {
++        toSese.push({id:mirrored,from:line.role==='user'?'me':name,type:line.kind||'text',
++          content:line.text.slice(0,4000),ts:line.at,...(line.storyTime?{storyTime:line.storyTime}:{})});
++        seseIds.add(mirrored);
++      }
++      seseDone.push(token);
++    }
++    for (const line of right) {
++      if (!line || typeof line.id!=='string' || !line.id || line.id.startsWith(jinheNinePrefix) ||
++          typeof line.content!=='string' || !line.content.trim() || !Number.isFinite(line.ts)) continue;
++      const self = line.from==='me';
++      if (!self&&jinheSharedName(line.from)!==key) continue;
++      const mirrored = jinheSesePrefix+line.id;
++      const copy = leftById.get(mirrored);
++      if (copy && line.storyTime && copy.storyTime !== line.storyTime) nineTimes.push({id:mirrored,storyTime:line.storyTime});
++      const token = 'line:nine:'+id+':'+mirrored;
++      if (synced.has(token) || (oldRight.has(line.id) && !copy)) continue;
++      if (!nineIds.has(mirrored)) {
++        toNine.push({id:mirrored,role:self?'user':'assistant',kind:line.type==='image'?'image':'text',
++          text:line.content.slice(0,4000),at:line.ts,...(line.storyTime?{storyTime:line.storyTime}:{})});
++        nineIds.add(mirrored);
++      }
++      nineDone.push(token);
++    }
++    if (toNine.length||nineTimes.length) nineLines.push({id,lines:toNine,times:nineTimes});
++    if (exportFriend||toSese.length||seseTimes.length) seseUpdates.push({name,addFriend:exportFriend,messages:toSese,times:seseTimes});
++  }
++  return {addToNine,nineLines,seseUpdates,nineDone,seseDone,nextCursors,gaps};
++}
++
++function jinheApplySeseLines(nine, additions) {
++  const chats = nine.chats ||= {};
++  const changed = [];
++  for (const {id, lines, times=[]} of additions) {
++    const existing = chats[id] || [];
++    const ids = new Set(existing.map(line => line.id));
++    const appended = lines.filter(line => !ids.has(line.id));
++    const byId = new Map(times.map(item => [item.id,item.storyTime]));
++    let updated = false;
++    const retained = existing.map(line => {
++      const key = line.id || JSON.stringify([line.role,line.at,line.text?.slice(0,160)]);
++      const storyTime = byId.get(key);
++      if (!storyTime || line.storyTime === storyTime) return line;
++      updated = true;
++      return {...line,storyTime};
++    });
++    if (!updated && !appended.length) continue;
++    changed.push([id,chats[id]]);
++    chats[id] = appended.length ? retained.concat(appended).sort((a,b)=>(a.at||0)-(b.at||0)) : retained;
++  }
++  return changed;
++}
++
++async function jinheSaveSeseFriends(scope,ids) {
++  return queuePhoneWrite(async()=>{
++    const active = phoneStoryScope();
++    if (disposed||generationActive||active?.chat!==scope.chat||active?.character!==scope.character) return false;
++    const ctx = SillyTavern.getContext(), snapshot = rawSnapshot();
++    if (snapshot.mvu.isDuringExtraAnalysis?.()||typeof ctx.saveChat!=='function') return false;
++    const data = snapshot.kernel.project(snapshot.data.stat_data);
++    const friends = [...new Set([...data.friends,...ids])];
++    const pending = jinheSesePendingFriends;
++    if (friends.length===data.friends.length && pending?.signature!==snapshot.signature) return true;
++    if (friends.length!==data.friends.length) {
++      if (friends.length>50||!ids.every(id=>data.knownIds.includes(id)||data.presentIds.includes(id))) return false;
++      const next = snapshot.kernel.apply(snapshot.data.stat_data,{type:'edit',patch:{friends}});
++      await snapshot.mvu.replaceMvuData({...snapshot.data,stat_data:next},snapshot.selector);
++      const applied = rawSnapshot();
++      if (applied.chat!==snapshot.chat||applied.id!==snapshot.id||applied.swipe!==snapshot.swipe) return false;
++      jinheSesePendingFriends = {signature:applied.signature,ids};
++    }
++    await ctx.saveChat();
++    jinheSesePendingFriends = null;
++    sendUpdate();
++    return true;
++  });
++}
++
++function encodeSeseJournal(done) {
++  if (done.size <= 30000) return JSON.stringify([...done]);
++  const contacts = [], lines = [];
++  for (const entry of done) {
++    if (typeof entry === 'string' && entry.startsWith('contact:')) contacts.push(entry);
++    else lines.push(entry);
++  }
++  const keep = new Set(contacts.slice(-30000));
++  const room = 30000 - keep.size;
++  for (const entry of room > 0 ? lines.slice(-room) : []) keep.add(entry);
++  return JSON.stringify([...done].filter(entry => keep.has(entry)));
++}
++
++function readSeseHistory(adapter, scope, names) {
++  if (!adapter.readPage) return adapter.read(scope, names, Number.MAX_SAFE_INTEGER);
++  const size = 250;
++  let result;
++  for (let offset = 0; ; offset += size) {
++    const page = adapter.readPage(scope, names, offset, size);
++    if (!page) return null;
++    if (!result) result = page;
++    else page.conversations.forEach((chat, index) => result.conversations[index].messages.push(...chat.messages));
++    if (!page.hasMore) return result;
++  }
++}
++
++let resumeRevision = 0;
++function resumeSeseSync() {
++  if (hostDocument.hidden) return;
++  resumeRevision++;
++  void syncJinheSese();
++}
++
++async function syncJinheSese() {
++  if (disposed||generationActive||jinheSeseBusy||hostPage.document?.hidden) return;
++  const revision = resumeRevision;
++  const scope = phoneStoryScope(), adapter = hostPage.__jinheSeseAdapter164;
++  if (!scope||!adapter) { lastSync=null; return; }
++  const archiveKey = phoneStorageKey(scope), journalKey = archiveKey+':sese-sync-v1';
++  syncKey = archiveKey;
++  jinheSeseBusy = true;
++  try {
++    if (syncedScopeKey !== archiveKey) {
++      await preparePhoneStorage(scope);
++      syncedScopeKey = archiveKey;
++    }
++    if (disposed||generationActive) return;
++    const ctx=SillyTavern.getContext(), id=ctx.chat.length-1, row=ctx.chat[id], swipe=row?.swipe_id??0;
++    const state=row?.variables?.[swipe]?.stat_data;
++    const version=adapter.revision?.(scope);
++    if (version===null) { lastSync=null; return; }
++    const inputs=contactInputs(state), archiveVersion=syncArchiveVersion;
++    const samePeople=lastSync?.revision===revision && lastSync.chat===scope.chat && lastSync.adapter===adapter && lastSync.inputs===inputs;
++    if (samePeople && lastSync.id===id && lastSync.swipe===swipe && lastSync.version===version &&
++        version!==undefined && lastSync.archiveVersion===archiveVersion && !jinheSesePendingFriends && state) return;
++    const mark=(history=true)=>{lastSync={revision,history,chat:scope.chat,adapter,inputs,id,swipe,version,archiveVersion};};
++    const same = () => {
++      const active = phoneStoryScope();
++      return !disposed&&active?.chat===scope.chat&&active.character===scope.character;
++    };
++    const year = JSON.parse(phoneStorage.getItem(archiveKey)||'null');
++    const nine = year?.archive?.[0];
++    if (!nine||typeof nine.chats!=='object'||!nine.chats) return;
++    const snapshot = rawSnapshot();
++    const data = snapshot.kernel.project(snapshot.data.stat_data);
++    const names = [...new Set([...data.knownIds,...data.presentIds])].map(id=>data.people[id]?.name).filter(Boolean);
++    const sese = readSeseHistory(adapter,scope,names);
++    if (!sese) return;
++    const prior = JSON.parse(phoneStorage.getItem(journalKey)||'[]');
++    const done = new Set(Array.isArray(prior)?prior:[]);
++    const cursorKey = archiveKey + ':sese-cursors-v1';
++    const cursors = JSON.parse(phoneStorage.getItem(cursorKey) || '{}');
++    const plan = jinheSesePlan(data,nine,sese,done,cursors);
++    for (const gap of plan.gaps) console.warn('[金河手机互通]', gap);
++    const pending = jinheSesePendingFriends?.signature===snapshot.signature?jinheSesePendingFriends.ids:[];
++    if ((pending.length||plan.addToNine.length)&&!await jinheSaveSeseFriends(scope,[...pending,...plan.addToNine])) return;
++    if (!same()||generationActive) return;
++
++    let nineSaved = !plan.nineLines.length;
++    if (!nineSaved && activeFrame?.contentWindow?.importJinheSeseLines) {
++      nineSaved = await activeFrame.contentWindow.importJinheSeseLines(plan.nineLines);
++    } else if (!nineSaved && !activeFrame) {
++      const current = JSON.parse(phoneStorage.getItem(archiveKey)||'null');
++      if (current?.archive?.[0]?.chats) {
++        jinheApplySeseLines(current.archive[0],plan.nineLines);
++        await phoneStorage.setItem(archiveKey,JSON.stringify(current));
++        nineSaved = true;
++      }
++    }
++    // Export may trim the companion's history. Commit the import first.
++    if (!nineSaved || !same() || generationActive) return;
++    // The companion accepts up to 250 messages per contact per append.
++    let seseSaved = true;
++    for (let offset = 0; offset === 0 || plan.seseUpdates.some(u => u.messages.length > offset); offset += 250) {
++      const page = plan.seseUpdates.filter(u => !offset || u.messages.length > offset).map(u => ({
++        ...u, messages: u.messages.slice(offset, offset + 250), times: offset ? [] : u.times,
++        addFriend: !offset && u.addFriend,
++      }));
++      if (page.length && (!same() || generationActive || !await adapter.append(scope, page))) {
++        seseSaved = false;
++        break;
++      }
++    }
++    if (!same()) return;
++    if (nineSaved) for (const key of plan.nineDone) done.add(key);
++    if (seseSaved) for (const key of plan.seseDone) done.add(key);
++    const encoded = encodeSeseJournal(done);
++    if (phoneStorage.getItem(journalKey)!==encoded) await phoneStorage.setItem(journalKey,encoded);
++    if (nineSaved && seseSaved) {
++      const encodedCursors = JSON.stringify(plan.nextCursors);
++      if (phoneStorage.getItem(cursorKey) !== encodedCursors) await phoneStorage.setItem(cursorKey, encodedCursors);
++      mark();
++    }
++    jinheSeseLastError = '';
++  } catch (error) {
++    if (jinheSeseLastError!==error.message) {
++      jinheSeseLastError = error.message;
++      console.warn('[金河手机互通]',error.message);
++    }
++  } finally {
++    jinheSeseBusy = false;
++    if (revision !== resumeRevision) void syncJinheSese();
++  }
++}
+ function phoneStoryScope() {
+   const chat=currentChat(),ctx=SillyTavern.getContext();
+@@ -1633,5 +2025,5 @@
+   } else {
+     url = baseRoute(config,fallback,provider,'/chat/completions');
+-    const restricted = /^(gpt-5|o[1-4](?:-|$))/.test(model);
++    const restricted = /^(gpt-5|o[1-4](?:-|$))/i.test(model);
+     body = {model,messages:[{role:'system',content:system},...history],
+       ...(restricted?{max_completion_tokens:max}:{max_tokens:max,temperature})};
+@@ -1695,7 +2087,8 @@
+ }
+ function phoneStorageConfig(scope) {
++  if (phoneStorage.isApiSettingsDeleted()) return {};
+   const key=phoneStorageKey(scope);
+   return phoneSessionConfigs.get(key)||(()=>{
+-    try {return JSON.parse(phoneStorage.getItem(key))?.chat||{};}catch{return {};}
++    try {return JSON.parse(phoneStorage.getItem('jinhe-phone-api-settings-v1'))?.chat||JSON.parse(phoneStorage.getItem(key))?.chat||{};}catch{return {};}
+   })();
+ }
+@@ -1730,9 +2123,9 @@
+     if(config?.forward==='host'){
+       const preset=await resolvePhoneHostPreset(config);
+-      const effectivePrompt=phonePromptWithPreset(prompt,config,preset);
++      const effectivePrompt=resolvePhonePromptWithPreset(prompt,config,preset);
+       return await hostForwardChat(effectivePrompt,messages,preset,signal);
+     }
+     const preset=phoneUsesPresetPrompts(config) ? await phonePresetForRequest(config) : null;
+-    const effectivePrompt=phonePromptWithPreset(prompt,config,preset);
++    const effectivePrompt=resolvePhonePromptWithPreset(prompt,config,preset);
+     const result=await generateRaw({ordered_prompts:[{role:'system',content:effectivePrompt},...phoneRequestMessages(messages)],
+       should_stream:false,should_silence:true,max_chat_history:0,...(generationId?{generation_id:generationId}:{})});
+@@ -4522,5 +4915,6 @@
+   }
+   iframe.jinhePhoneBridge={
+-    storage:{getItem:phoneStorage.getItem,setItem:phoneStorage.setItem,removeItem:phoneStorage.removeItem,updateItem:phoneStorage.updateItem},
++    storage:{getItem:phoneStorage.getItem,setItem:phoneStorage.setItem,removeItem:phoneStorage.removeItem,updateItem:phoneStorage.updateItem,
++      isApiSettingsDeleted:phoneStorage.isApiSettingsDeleted,migrateApiSettings:phoneStorage.migrateApiSettings},
+     chat:snapshot.chat, storageKey:phoneStorageKey(scope), photoStorageKey:phoneStorageKey(scope)+':photos', initial:projected(snapshot),
+     extAi:jinheFeatureBridge(scope,isCurrentFrame),
+@@ -4710,4 +5104,12 @@
+       await command.callback(mapped?{voice:speaker}:{},String(text).slice(0,1600).replaceAll('{{','｛｛').replaceAll('}}','｝｝'));
+     },
++    testChat:async config=>{
++      if (iframe!==activeFrame||currentChat()!==frameChat) throw Error('聊天已切换。');
++      const testResult={};
++      const reply=await runPhoneOperation(scope,null,(signal,generationId)=>
++        phoneGenerate('只用一句简短的话回答。',[{role:'user',content:'你好，这是一条连接测试。'}],
++          {...structuredClone(config),testResult},signal,generationId,null));
++      return {reply,presetInjected:Boolean(testResult.presetInjected)};
++    },
+     generate:async(system,messages,config,id,includeMemory)=>{
+       if (iframe!==activeFrame||currentChat()!==frameChat) throw Error('聊天已切换。');
+@@ -5079,4 +5481,7 @@
+   clearPhoneStoryPrompt();
+   stopJinheFeatures();
++  phoneStorage.dispose();
++  clearInterval(jinheSeseTimer);
++  hostDocument.removeEventListener('visibilitychange',resumeSeseSync);
+   window.clearTimeout(inboxTimer);
+   hideInboxNotice();
+@@ -5157,5 +5562,7 @@
+   subscriptions.push({stop:()=>hostDocument.removeEventListener('visibilitychange',onVisibility)});
+   on(getButtonEvent(title),open);
+-  on(tavern_events.CHAT_CHANGED,()=>{stopJinheFeatures();clearPhoneStoryPrompt();window.clearTimeout(inboxTimer);hideInboxNotice();generationActive=false;close(true);});
++  hostDocument.addEventListener('visibilitychange',resumeSeseSync);
++  jinheSeseTimer=window.setInterval(syncJinheSese,3000);
++  on(tavern_events.CHAT_CHANGED,()=>{syncedScopeKey='';lastSync=null;stopJinheFeatures();clearPhoneStoryPrompt();window.clearTimeout(inboxTimer);hideInboxNotice();generationActive=false;close(true);});
+   for (const key of ['MESSAGE_RECEIVED','MESSAGE_EDITED','MESSAGE_UPDATED','MESSAGE_SWIPED','MESSAGE_DELETED']) on(tavern_events[key],sendUpdate);
+   const bindMvuClock = () => {

@@ -1,0 +1,236 @@
+--- a/scripts/phoneHtml.html
++++ b/scripts/phoneHtml.html
+@@ -6728,5 +6728,5 @@
+ }
+ async function persistPhoneApiSettings(value) {
+-  try {await phoneStorage.setItem(phoneApiSettingsKey,JSON.stringify(privatePhoneApiSettings(value)));return true;}
++  try {await phoneStorage.migrateApiSettings(JSON.stringify(privatePhoneApiSettings(value)));return true;}
+   catch {return false;}
+ }
+@@ -6745,12 +6745,17 @@
+
+ const saved = readLocal();
+-const sharedApiSettings=readPhoneApiSettings(saved);
++const apiSettingsDeleted = phoneStorage.isApiSettingsDeleted?.();
++if (apiSettingsDeleted) {
++  delete saved.chat;
++  delete saved.image;
++}
++const sharedApiSettings=apiSettingsDeleted ? {} : readPhoneApiSettings(saved);
+ const archive = saved.archive || {};
+-const settings = {chat:{...defaults.chat,...sharedApiSettings.chat,...saved.chat},image:{...defaults.image,...sharedApiSettings.image,...saved.image,
++const settings = {chat:{...defaults.chat,...(sharedApiSettings.chat ?? saved.chat)},image:{...defaults.image,...(sharedApiSettings.image ?? saved.image),
+   novel:sharedApiSettings.image?.novel??saved.image?.novel??defaults.image.novel,
+   generation:sharedApiSettings.image?.generation??saved.image?.generation??defaults.image.generation}};
+ // 旧档只有 live 一个开关：开着就说明玩家本来在用自填接口，迁成「自填接口」，
+ // 免得升级后突然改用酒馆主模型。
+-if (!saved.chat?.forward && saved.chat?.live === true) settings.chat.forward = 'self';
++if (!sharedApiSettings.chat?.forward && (sharedApiSettings.chat ?? saved.chat)?.live === true) settings.chat.forward = 'self';
+ // 语音设置跟着浏览器走，不写进剧情存档。ttsDefaults 在后面的模块里定义，
+ // 这里先用惰性取值补默认，等 bootJinheTts 运行时就位。
+@@ -8467,5 +8472,10 @@
+   return rows.join('');
+ }
+-function settingsForm(kind, config) {
++let settingsFormBaseline = { id: 0, value: null };
++function settingsForm(kind, config, baselineId) {
++  if (baselineId === undefined) {
++    settingsFormBaseline = { id: settingsFormBaseline.id + 1, value: phoneStorage.getItem(phoneApiSettingsKey) };
++    baselineId = settingsFormBaseline.id;
++  }
+   const text = kind === 'chat';
+   const providers = text ? chatProviders : imageProviders;
+@@ -8490,5 +8500,5 @@
+     : selfFields ? '接口需允许浏览器网页直连。若显示拦截，可换允许跨域的接口地址或自己的转发服务。'
+     : '选定酒馆主模型或后端转发时，地址与密钥沿用酒馆里已经配好的那一份。';
+-  return `<form class="card form" id="settings-form" data-kind="${kind}" autocomplete="off">
++  return `<form class="card form" id="settings-form" data-baseline="${Number(baselineId)}" data-kind="${kind}" autocomplete="off">
+     ${text ? `<div class="stack">${forwardStatusPanel(config)}</div>` : ''}
+     ${selfFields ? `${relay ? '' : `<label>接口类型<select name="provider">${Object.entries(providers).map(([id,name])=>option(id,name,config.provider)).join('')}</select></label>`}
+@@ -8532,5 +8542,5 @@
+ const chatSettingsDrafts = new WeakMap();
+ function redrawChatSettings(form, config, control) {
+-  form.outerHTML = settingsForm('chat', config);
++  form.outerHTML = settingsForm('chat', config, form.dataset.baseline);
+   const nextForm = $('settings-form');
+   chatSettingsDrafts.set(nextForm, config);
+@@ -9484,5 +9494,5 @@
+     if (kind === 'chat') redrawChatSettings(form,next,'provider');
+     else {
+-      form.outerHTML=settingsForm(kind,next);
++      form.outerHTML=settingsForm(kind,next,form.dataset.baseline);
+       $('settings-form').elements.provider.focus();
+     }
+@@ -10352,5 +10362,5 @@
+   } else {
+     url = baseRoute(config,fallback,provider,'/chat/completions');
+-    const restricted = /^(gpt-5|o[1-4](?:-|$))/.test(model);
++    const restricted = /^(gpt-5|o[1-4](?:-|$))/i.test(model);
+     body = {model,messages:[{role:'system',content:system},...history],
+       ...(restricted?{max_completion_tokens:max}:{max_tokens:max,temperature})};
+@@ -10565,8 +10575,19 @@
+     if (!config.model) throw Error('请填写模型 ID，或先拉取模型列表。');
+   }
++  if (Number(form.dataset.baseline) !== settingsFormBaseline.id) {
++    apiStatus(kind,'设置页面已更新，请重新打开设置后再保存。',form);
++    return;
++  }
++  const next = privatePhoneApiSettings({ ...settings, [kind]: config });
++  try {
++    await phoneStorage.setItem(phoneApiSettingsKey, JSON.stringify(next), settingsFormBaseline.value);
++  } catch (error) {
++    apiStatus(kind,error?.message || '设置保存失败，请重试。',form);
++    return;
++  }
+   settings[kind]=config;
+-  const sharedSaved=await persistPhoneApiSettings(settings);
++  if (kind==='chat') jinheBridge?.setChatConfig?.({...config});
+   const saved=await save();render();
+-  if(sharedSaved&&saved)apiStatus(kind,'设置已保存。',$('settings-form'));
++  if(saved)apiStatus(kind,'设置已保存。',$('settings-form'));
+ }
+ async function handleNetworkButton(button,action) {
+@@ -10615,8 +10636,11 @@
+       const route = config.forward || 'tavern';
+       if (route === 'tavern' && !jinheBridge) throw Error('酒馆主模型要在酒馆里打开九号机才能测。');
+-      const reply=await requestPhoneChat({...config,skipSessionConfig:true},'只用一句简短的话回答。',
++      const testResult = {};
++      const result = jinheBridge?.testChat ? await jinheBridge.testChat(config) : null;
++      const reply = result ? result.reply : await requestPhoneChat({...config,skipSessionConfig:true,testResult},'只用一句简短的话回答。',
+         [{role:'user',content:'你好，这是一条连接测试。'}],null,false,false);
+       const label={tavern:'酒馆主模型',host:'酒馆后端转发',relay:'酒馆代发',self:'自填接口'}[route];
+-      const preset=config.presetMode==='pick'?' · 预设 '+config.presetName:'';
++      const preset=config.presetMode==='pick'
++        ? ((result || testResult).presetInjected ? ' · 已使用预设 ' : ' · 未注入预设提示词 ')+config.presetName : '';
+       apiStatus(kind,label+'连接成功'+preset+' · '+Math.round(performance.now()-started)+' ms\n'+String(reply).slice(0,180),form);
+     } else {
+@@ -11977,5 +12001,5 @@
+   if (route === 'host') {
+     const preset = await resolvePhoneHostPreset(request);
+-    const effectivePrompt = phonePromptWithPreset(prompt, request, preset);
++    const effectivePrompt = resolvePhonePromptWithPreset(prompt, request, preset);
+     return hostForwardChat(effectivePrompt, messages, preset, operation?.controller.signal);
+   }
+@@ -13286,5 +13310,5 @@
+     throw Error('请填写 HTTP(S) 接口地址，并把密钥放在对应输入框里');
+   }
+-  if (url.search || url.hash) throw Error('代发时接口地址请填不带查询参数或 # 片段的 Base URL。');
++  if (/[?#]/.test(raw)) throw Error('代发时接口地址请填不带查询参数或 # 片段的 Base URL。');
+   let path = url.pathname.replace(/\/+$/, '').replace(/\/(?:chat\/completions|models|images\/generations)$/, '');
+   if (!/\/v\d+(?:beta\d*)?$/.test(path)) path += '/v1';
+@@ -13316,6 +13340,8 @@
+ }
+
+-function phonePromptWithPreset(system, config, preset) {
+-  return phoneUsesPresetPrompts(config) && preset?.promptText
++function resolvePhonePromptWithPreset(system, config, preset) {
++  const injected = phoneUsesPresetPrompts(config) && Boolean(preset?.promptText?.trim());
++  if (config.testResult) config.testResult.presetInjected = injected;
++  return injected
+     ? withHostPresetPrompts(system, preset.promptText, config.presetPromptRole)
+     : system;
+@@ -13333,5 +13359,5 @@
+     };
+   }
+-  return requestChat(settings, phonePromptWithPreset(system, config, preset), messages, signal);
++  return requestChat(settings, resolvePhonePromptWithPreset(system, config, preset), messages, signal);
+ }
+
+@@ -13343,5 +13369,5 @@
+   const temperature = Number(config.temperature), tokens = Number(config.tokens);
+   // gpt-5 和 o1-o4 只吃 max_completion_tokens，带上 temperature 会被接口直接拒掉。
+-  const restricted = /^(gpt-5|o[1-4](?:-|$))/.test(model);
++  const restricted = /^(gpt-5|o[1-4](?:-|$))/i.test(model);
+   const body = {
+     chat_completion_source: 'openai',
+@@ -13384,9 +13410,9 @@
+     }
+   }
+-  body.messages[0].content = phonePromptWithPreset(system, config, resolvedPreset);
++  body.messages[0].content = resolvePhonePromptWithPreset(system, config, resolvedPreset);
+   let response;
+   try {
+     response = await fetch('/api/backends/chat-completions/generate', {
+-      method: 'POST',
++      method: 'POST', credentials: 'same-origin', redirect: 'error',
+       headers,
+       body: JSON.stringify(body),
+@@ -13404,5 +13430,5 @@
+   const data = await response.json();
+   if (data?.error) {
+-    const message = typeof data.error.message === 'string' ? data.error.message : '';
++    const message = typeof data.error === 'string' ? data.error : data.error.message;
+     throw Error(message ? '酒馆代发失败 · ' + message : '酒馆代发失败，请检查接口地址和密钥。');
+   }
+@@ -14079,5 +14105,18 @@
+   }
+ }
++function receiveJinheStorageChange(key, value) {
++  if (key === phoneApiSettingsKey) {
++    let record;
++    try { record = JSON.parse(value); } catch {}
++    const fresh = privatePhoneApiSettings(record);
++    for (const kind of ['chat', 'image']) settings[kind] = { ...defaults[kind], ...fresh[kind] };
++    jinheBridge?.setChatConfig?.({ ...settings.chat });
++  }
++  if (!$('modal').open && !document.activeElement?.closest('form')) render();
++  window.dispatchEvent(new CustomEvent('jinhe-phone-setting-changed', { detail: { key } }));
++}
++
+ function bootPhoneExperience() {
++  window.receiveJinheStorageChange = receiveJinheStorageChange;
+   osInitState();
+   os5ApplyPrefs();
+@@ -14112,9 +14151,4 @@
+   homebar.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openPage('home');}});
+   submit['chat-form']=osSendChat;submit['os-live-form']=osLiveSubmit;
+-  const originalSettingsSubmit=submit['settings-form'];
+-  submit['settings-form']=form=>{
+-    originalSettingsSubmit(form);
+-    if(osIsHosted())jinheBridge.setChatConfig?.({...settings.chat});
+-  };
+   actions['confirm-payment']=confirmPayment;
+   actions['image-dialog']=({kind,id})=>osImageDialog(kind,id);
+@@ -14394,4 +14428,42 @@
+     if(state===current&&!focused&&!$('modal').open) render();else osSyncIsland();
+   };
++  function jinheApplySeseLines(nine, additions) {
++  const chats = nine.chats ||= {};
++  const changed = [];
++  for (const {id, lines, times=[]} of additions) {
++    const existing = chats[id] || [];
++    const ids = new Set(existing.map(line => line.id));
++    const appended = lines.filter(line => !ids.has(line.id));
++    const byId = new Map(times.map(item => [item.id,item.storyTime]));
++    let updated = false;
++    const retained = existing.map(line => {
++      const key = line.id || JSON.stringify([line.role,line.at,line.text?.slice(0,160)]);
++      const storyTime = byId.get(key);
++      if (!storyTime || line.storyTime === storyTime) return line;
++      updated = true;
++      return {...line,storyTime};
++    });
++    if (!updated && !appended.length) continue;
++    changed.push([id,chats[id]]);
++    chats[id] = appended.length ? retained.concat(appended).sort((a,b)=>(a.at||0)-(b.at||0)) : retained;
++  }
++  return changed;
++}
++window.importJinheSeseLines=async additions=>{
++  const archiveState=archive[0];
++  if (!archiveState) return false;
++  const changed=jinheApplySeseLines(archiveState,additions);
++  if (!changed.length) return true;
++  if (!await save()) {
++    for (const [id,lines] of changed) {
++      if (lines) archiveState.chats[id]=lines;
++      else delete archiveState.chats[id];
++    }
++    return false;
++  }
++  const focused=document.activeElement;
++  if (['contacts','chat'].includes(section)&&!$('modal').open&&!focused?.closest('form')) render();
++  return true;
++};
+   window.openJinheConversation=id=>{osSetLock(false);openPage(isFriend(id)?'chat':'profile',id);};
+   if(osIsHosted())jinheBridge.setChatConfig?.({...settings.chat});

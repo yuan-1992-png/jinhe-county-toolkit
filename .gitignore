@@ -5,3 +5,8 @@ Thumbs.db
 *.tmp
 .env
 .env.*
+
+# 本地原卡和补丁验证产物
+.tmp_v55/
+*.png
+*.card.json

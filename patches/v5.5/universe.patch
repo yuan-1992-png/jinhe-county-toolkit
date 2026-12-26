@@ -1,0 +1,118 @@
+--- a/scripts/金河县 · 宇宙内核.js
++++ b/scripts/金河县 · 宇宙内核.js
+@@ -2455,4 +2455,17 @@
+   }
+
++  function readAuxText(data) {
++    if (data?.error) throw Error(data.error.message || String(data.error));
++    const choice = data?.choices?.[0];
++    const content = choice?.message?.content ?? choice?.text ?? data?.content;
++    const text = Array.isArray(content) ? content.map(part => typeof part === 'string' ? part : part?.text || '').join('') : content;
++    if (typeof text !== 'string' || !text.trim()) throw Error('副 API 未返回有效文本');
++    return text.trim();
++  }
++
++  function isLocalApiEndpoint(base) {
++    return /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(base.trim());
++  }
++
+   function normalizeOpenAiEndpoint(rawBase, forward = 'self') {
+     let url;
+@@ -2465,5 +2478,10 @@
+       throw Error('请填写 HTTP(S) 地址，并把密钥填在 API Key 栏。');
+     }
+-    if (forward === 'relay' && (url.search || url.hash)) throw Error('酒馆代发地址不能带查询参数或 # 片段。');
++    if (forward === 'relay') {
++      if (/[?#]/.test(rawBase)) throw Error('酒馆代发地址不能带查询参数或 # 片段。');
++      let path = url.pathname.replace(/\/+$/, '').replace(/\/(?:chat\/completions|models|images\/generations)$/, '');
++      if (!/\/v\d+(?:beta\d*)?$/.test(path)) path += '/v1';
++      return url.origin + path + '/chat/completions';
++    }
+     url.hash = '';
+     const cleanPath = url.pathname.replace(/\/+$/, '');
+@@ -2481,5 +2499,5 @@
+     const cfg = readGlobalApiConfig();
+     return cfg.usePhoneApi ? Boolean(hostPage.__jinhePhoneAuxApi?.available())
+-      : Boolean(cfg.baseUrl && cfg.model && (cfg.forward !== 'relay' || hostPage.__jinhePhoneAuxApi?.requestIndependent));
++      : Boolean(cfg.baseUrl && cfg.model && (cfg.apiKey || isLocalApiEndpoint(cfg.baseUrl)) && (cfg.forward !== 'relay' || hostPage.__jinhePhoneAuxApi?.requestIndependent));
+   }
+
+@@ -2553,4 +2571,7 @@
+         : '请先在设置与诊断里填写副 API 地址和模型名。'};
+     }
++    if (!cfg.usePhoneApi && !cfg.apiKey && !isLocalApiEndpoint(cfg.baseUrl)) {
++      return { ok: false, error: '请先填写独立副 API 的密钥。' };
++    }
+     if (!cfg.usePhoneApi && cfg.forward === 'relay' && !phone?.requestIndependent) {
+       return { ok: false, error: '酒馆代发未就绪，可以切换到浏览器直连。' };
+@@ -2571,5 +2592,26 @@
+     const controller = new AbortController();
+     const timer = hostPage.setTimeout(() => controller.abort(), 45000);
++    function checkGazetteScope(durable) {
++      if (controller.signal.aborted) return { ok: false, error: '早报请求超时，请重试' };
++      const currentLastId = getLastIdSafe();
++      const currentStat = readLatestCountyStat(currentLastId);
++      if (disposed || epoch !== chatEpoch || scope !== activeScope || scope !== getChatScope() ||
++          worldStores.get(scope) !== store || currentLastId !== lastId ||
++          !currentStat || Math.floor(clamp(currentStat.scene?.day, 1, 999999)) !== cal.day) {
++        return { ok: false, error: '聊天或剧情日期已变化，请按当前记录重试' };
++      }
++      if (store.rev !== startRev || durable?.rev > startRev || safeLsGet(cacheKey) !== startCache) {
++        const newest = safeJsonParse(safeLsGet(cacheKey), null);
++        const saved = (newest?.rev ?? -1) >= (durable?.rev ?? -1) ? newest : durable;
++        if (saved?.rev > store.rev) {
++          worldStores.set(scope, normalizeWorldStore(saved, scope));
++          notifyListeners();
++        }
++        return { ok: false, error: '世界记录在生成期间已更新，请重新生成早报' };
++      }
++    }
+     try {
++      const invalid = checkGazetteScope(await idbGet(scope));
++      if (invalid) return invalid;
+       let content;
+       if (cfg.usePhoneApi) {
+@@ -2588,5 +2630,6 @@
+           headers,
+           signal: controller.signal,
+-          body:JSON.stringify({model:cfg.model, temperature:0.7, max_tokens:450,
++          body:JSON.stringify({model:cfg.model,
++            ...(/^(gpt-5|o[1-4](?:-|$))/i.test(cfg.model) ? {max_completion_tokens:450} : {temperature:0.7, max_tokens:450}),
+             messages:[{role:'system', content:system}, {role:'user', content:userContent}]}),
+         });
+@@ -2596,24 +2639,8 @@
+         }
+         const data = await response.json();
+-        content = data?.choices?.[0]?.message?.content || '';
+-      }
+-      const durable = await idbGet(scope);
+-      if (controller.signal.aborted) return { ok: false, error: '早报请求超时，请重试' };
+-      const currentLastId = getLastIdSafe();
+-      const currentStat = readLatestCountyStat(currentLastId);
+-      if (disposed || epoch !== chatEpoch || scope !== activeScope || scope !== getChatScope() ||
+-          worldStores.get(scope) !== store || currentLastId < lastId ||
+-          !currentStat || Math.floor(clamp(currentStat.scene?.day, 1, 999999)) !== cal.day) {
+-        return { ok: false, error: '聊天或剧情日期已变化，请按当前记录重试' };
+-      }
+-      if (store.rev !== startRev || durable?.rev > startRev || safeLsGet(cacheKey) !== startCache) {
+-        const newest = safeJsonParse(safeLsGet(cacheKey), null);
+-        const saved = (newest?.rev ?? -1) >= (durable?.rev ?? -1) ? newest : durable;
+-        if (saved?.rev > store.rev) {
+-          worldStores.set(scope, normalizeWorldStore(saved, scope));
+-          notifyListeners();
+-        }
+-        return { ok: false, error: '世界记录在生成期间已更新，请重新生成早报' };
+-      }
++        content = readAuxText(data);
++      }
++      const stale = checkGazetteScope(await idbGet(scope));
++      if (stale) return stale;
+       const parsed = parseGazetteReply(content, cal);
+       if (!parsed.items.length) {
+@@ -2639,5 +2666,5 @@
+     } catch (error) {
+       if (scope === getChatScope()) hostPage.__jinheRecordDiag?.('universe', '早报请求或解析异常', error);
+-      return { ok: false, error: '副 API 网络请求异常，请检查跨域设置或接口连通性' };
++      return { ok: false, error: error?.message || '副 API 网络请求异常，请检查跨域设置或接口连通性' };
+     } finally {
+       hostPage.clearTimeout(timer);

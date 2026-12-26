@@ -1,0 +1,12 @@
+--- a/scripts/金河县 · Zod.js
++++ b/scripts/金河县 · Zod.js
+@@ -2728,5 +2728,8 @@
+   const moved = id !== before.scene.location_id;
+   if (moved && state.scene.spot === before.scene.spot) delete state.scene.spot;
+-  const name = moved && state.scene.location_name === before.scene.location_name ? '' : shortFact(state.scene.location_name);
++  const prevPlace = moved && countyRegisteredPlace(before.scene.location_id);
++  const staleName = moved && state.scene.location_name === before.scene.location_name &&
++    (Boolean(prevPlace) || before.scene.location_name === before.scene.location_id);
++  const name = staleName ? '' : shortFact(state.scene.location_name);
+   const property = state.player.custom_property_offers?.[id]?.property;
+   state.scene.location_name = place?.name || shortFact(property) || name || id;

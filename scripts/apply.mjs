@@ -174,13 +174,18 @@ function run(cardFile,out,flags) {
 
 try {
   const [, , card,out,...args]=process.argv;
-  if(!card||!out||args.length%2) throw Error('用法: node scripts/apply.mjs CARD.json OUTPUT [--world WORLD.json] [--sese-phone SCRIPT.json] [--task-prompts PROMPTS.json] [--sese-ledger LEDGER.json]');
+  if(!card||!out||args.length%2) throw Error('用法: node scripts/apply.mjs CARD.png OUTPUT.png --version v5.5 或 node scripts/apply.mjs CARD.json OUTPUT [--world WORLD.json] [--sese-phone SCRIPT.json] [--task-prompts PROMPTS.json] [--sese-ledger LEDGER.json]');
   const flags=new Map();
   for(let i=0;i<args.length;i+=2) {
+    if(args[i]==='--version') { flags.set(args[i],args[i+1]); continue; }
     if(!['--world','--sese-phone','--task-prompts','--sese-ledger'].includes(args[i])) throw Error('未知选项 '+args[i]);
     flags.set(args[i],resolve(args[i+1]));
   }
-  run(resolve(card),resolve(out),flags);
+  if(flags.has('--version')) {
+    if(flags.get('--version')!=='v5.5'||flags.size!==1) throw Error('v5.5 请单独使用 --version v5.5。');
+    const { runV55 }=await import('./v55.mjs');
+    runV55(resolve(card),resolve(out));
+  } else run(resolve(card),resolve(out),flags);
 } catch(error) {
   console.error(error.message);
   process.exitCode=1;

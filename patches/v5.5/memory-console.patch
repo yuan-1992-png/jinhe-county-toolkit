@@ -1,0 +1,101 @@
+--- a/scripts/金河县 · 记忆与控制台.js
++++ b/scripts/金河县 · 记忆与控制台.js
+@@ -1321,4 +1321,17 @@
+
+   // ----------------------------- 第 2 层：AI 精炼总结 -----------------------------
++  function readAuxText(data) {
++    if (data?.error) throw Error(data.error.message || String(data.error));
++    const choice = data?.choices?.[0];
++    const content = choice?.message?.content ?? choice?.text ?? data?.content;
++    const text = Array.isArray(content) ? content.map(part => typeof part === 'string' ? part : part?.text || '').join('') : content;
++    if (typeof text !== 'string' || !text.trim()) throw Error('副 API 未返回有效文本');
++    return text.trim();
++  }
++
++  function isLocalApiEndpoint(base) {
++    return /^https?:\/\/(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(base.trim());
++  }
++
+   function normalizeOpenAiEndpoint(rawBase, forward = 'self') {
+     let url;
+@@ -1331,5 +1344,10 @@
+       throw Error('请填写 HTTP(S) 地址，并把密钥填在 API Key 栏。');
+     }
+-    if (forward === 'relay' && (url.search || url.hash)) throw Error('酒馆代发地址不能带查询参数或 # 片段。');
++    if (forward === 'relay') {
++      if (/[?#]/.test(rawBase)) throw Error('酒馆代发地址不能带查询参数或 # 片段。');
++      let path = url.pathname.replace(/\/+$/, '').replace(/\/(?:chat\/completions|models|images\/generations)$/, '');
++      if (!/\/v\d+(?:beta\d*)?$/.test(path)) path += '/v1';
++      return url.origin + path + '/chat/completions';
++    }
+     url.hash = '';
+     const cleanPath = url.pathname.replace(/\/+$/, '');
+@@ -1360,4 +1378,5 @@
+         throw new Error('请先在「设置与诊断」填写独立副 API 的地址和模型名称');
+       }
++      if (!api.apiKey && !isLocalApiEndpoint(api.baseUrl)) throw Error('请先填写独立副 API 的密钥。');
+       const endpoint = normalizeOpenAiEndpoint(api.baseUrl, api.forward);
+       const headers = { 'Content-Type': 'application/json' };
+@@ -1382,6 +1401,7 @@
+           body: JSON.stringify({
+             model: api.model,
+-            temperature: api.temperature,
+-            max_tokens: api.maxTokens,
++            ...(/^(gpt-5|o[1-4](?:-|$))/i.test(api.model)
++              ? {max_completion_tokens:api.maxTokens}
++              : {temperature:api.temperature, max_tokens:api.maxTokens}),
+             messages: [
+               { role: 'system', content: sysPrompt },
+@@ -1392,7 +1412,5 @@
+         if (!res.ok) throw Error(`副 API 请求失败（HTTP ${res.status}）`);
+         const data = await res.json();
+-        const text = data?.choices?.[0]?.message?.content ?? data?.choices?.[0]?.text ?? '';
+-        if (!String(text).trim()) throw new Error('副 API 未返回有效摘要文本');
+-        return String(text);
++        return readAuxText(data);
+       } finally {
+         clearTimeout(timer);
+@@ -4878,4 +4896,5 @@
+           <label class="jhm-check"><input type="checkbox" name="usePhoneApi" ${api.usePhoneApi ? 'checked' : ''}> 摘要和早报复用九号机聊天接口</label>
+           <p class="jhm-meta" data-api-source></p>
++          <button type="button" class="jhm-btn" data-jhm="copy-phone-api">从九号机填入独立配置草稿</button>
+           <fieldset class="jhm-api-fields" name="independent">
+             <label class="jhm-label">接口地址（Base URL）<input class="jhm-input" name="baseUrl" value="${esc(api.baseUrl)}" placeholder="https://api.deepseek.com"></label>
+@@ -4948,4 +4967,10 @@
+     if (form?.dataset.jhmForm !== 'save-api') return;
+     form.dataset.edited = 'yes';
++    if (field.name === 'baseUrl') form.elements.apiKey.value = '';
++    if (field.name === 'usePhoneApi') {
++      const saved = loadGlobalApi();
++      form.elements.apiKey.value = '';
++      for (const key of ['baseUrl','model','forward']) form.elements[key].value = saved[key];
++    }
+     if (['baseUrl', 'apiKey', 'forward', 'usePhoneApi'].includes(field.name)) {
+       apiModelLookup?.abort();
+@@ -5021,4 +5046,19 @@
+     try {
+       if (act === 'close-drawer') return engine.closeDrawer();
++      if (act === 'copy-phone-api') {
++        const config = hostPage.__jinhePhoneChatApi?.chat;
++        if (!hostPage.__jinhePhoneAuxApi?.available() || !config?.base || !config.model || (!config.key && !isLocalApiEndpoint(config.base))) {
++          throw Error('请先在九号机保存完整的自填聊天接口。');
++        }
++        const fields = btn.form.elements;
++        fields.usePhoneApi.checked = false;
++        fields.baseUrl.value = config.base;
++        fields.forward.value = config.forward;
++        fields.model.value = config.model;
++        fields.apiKey.value = config.key;
++        handleApiInput({target:fields.forward});
++        setStatus('已填入草稿，保存后生效', 'ok');
++        return;
++      }
+       if (act === 'api-models') {
+         const form = btn.form;
+@@ -5559,5 +5599,5 @@
+         patch.maxTokens = fd.get('maxTokens');
+         const rawKey = String(fd.get('apiKey') || '').trim();
+-        if (rawKey) patch.apiKey = rawKey;
++        if (!usePhoneApi && rawKey) patch.apiKey = rawKey;
+         apiModelLookup?.abort();
+         engine.updateGlobalApi(patch);

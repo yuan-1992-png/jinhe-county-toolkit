@@ -2,7 +2,32 @@
 
 为 SillyTavern 中的「金河县」角色卡提供分版本补丁、联动扩展和配套工具。补丁涉及宇宙内核、记忆与控制台、地图与县城小报、MVU 变量和世界书、回合资料、楼层状态栏及九号随身机。仓库也提供九号机设置跨端同步和瑟瑟小手机联动。
 
-角色卡可下载至 **v5.0**，模块补丁最新适配到 **v4.3**，共收录八个版本的补丁。应用补丁前请准备对应版本的原版角色卡。
+角色卡可下载至 **v5.0**，模块补丁最新适配到 **v5.5**，共收录九个版本的补丁。应用补丁前请准备对应版本的原版角色卡。
+
+## v5.5 适配
+
+准备原版「金河县的精神小妹们v5.5 · 九号随身机」和 Node.js 22 或更高版本。在仓库根目录运行下面任一命令，输出文件需尚未创建。仓库不提供 v5.5 原卡。
+
+```sh
+node scripts/apply.mjs original.png patched.png --version v5.5
+node scripts/apply.mjs original.json patched.card.json --version v5.5
+```
+
+[合并脚本](scripts/apply.mjs) 按输入格式输出，先将换行统一为 LF，再核对[原卡基线](patches/v5.5/baseline.json)中六个脚本、状态栏正则和两条世界书规则的 SHA256。PNG 中的 `chara` 和 `ccv3` 会分别校验、打补丁和重算 CRC，其他数据块保持原样。原卡不匹配、补丁行号偏移或脚本语法错误都会中止写入。
+
+| v4.3 补丁 | v5.5 原生功能 | 本次迁移 |
+| --- | --- | --- |
+| `phone-host` | 预设解析、酒馆代发、IndexedDB 和副 API 桥接 | 补齐同步扩展通知、缓存刷新、删除标记、迁移及并发校验。接入瑟瑟小手机双向消息和好友同步，恢复页面可见时补发积压消息 |
+| `phone-ui` | 通用酒馆预设选择和按实际渠道测试连接 | 显示预设提示词是否实际注入，刷新跨端设置，保护编辑中的表单，接收联动消息 |
+| `universe` | 自建载具、按存档加锁的小报、请求结束后的版本检查 | 在请求前后核对聊天、楼层和存档版本，统一代发地址、模型参数和错误反馈 |
+| `memory-console` | 自建载具增删、独立接口配置、通过宿主复用九号机接口 | 复用前由宿主重读 IndexedDB。可将手机配置填入独立草稿，切换模式或编辑地址会清除临时密钥 |
+| `zod` | 已支持登记地点与自建地产 | 修复在自定义地点间移动时中文名被 ID 覆盖的问题，保留登记地名和地产名的优先级 |
+| `status-ui` | `iosglass`、`glass3d`、`obsidian`、角色折叠和下拉框配色 | 仅在没有新版折叠偏好时读取 v4.3 的 `jinhe-hud-girls-collapsed`，沿用新版主题样式 |
+| `worldbook-mvu` | 两条规则均包含 `dating_count`、`partner_count`、`pregnancy_history`、`debt_status`。已有字段用 `replace`，缺失字段用 `insert` | 保留新版证据要求和计数范围，无需世界书补丁 |
+
+手工合并时，先将九号机脚本中整行 `const phoneHtml="…";` 替换为 `const phoneHtml=__JINHE_EMBEDDED_HTML__;`，对宿主应用 `phone-host.patch`。原字符串经 `JSON.parse` 解包后，对 HTML 应用 `phone-ui.patch`，最后用 `JSON.stringify` 重新编码并将 `<` 转义为 `\u003c` 后嵌回宿主。其余补丁路径见各文件头。
+
+副 API 复用沿用 v5.5 的显式开关。在「设置与诊断」勾选复用后，摘要和早报使用九号机保存的 OpenAI 兼容接口。跨端同步和消息联动还需安装对应的[独立扩展与配套文件](#独立扩展与配套文件)。
 
 ## v4.3 适配与近期更新
 
@@ -16,6 +41,7 @@
 
 | 版本 | 获取方式 | 主要内容 |
 | --- | --- | --- |
+| **v5.5** | [补丁目录](patches/v5.5/) · [基线](patches/v5.5/baseline.json) | PNG / JSON 一键合并，九号机同步与消息联动、副 API、小报、地名和状态栏兼容修复 |
 | **v5.0** | [下载角色卡 JSON](https://raw.githubusercontent.com/yuan-1992-png/jinhe-county-toolkit/refs/heads/archive/card-v5.0/cards/jinhe-county-v5.0.json) · [原始压缩包](https://github.com/yuan-1992-png/jinhe-county-toolkit/tree/archive/card-v5.0/cards) | 从原卡图片提取的 CCv3 角色卡，可直接导入 SillyTavern |
 | **v4.3** | [补丁目录](patches/v4.3/) · [基线](patches/v4.3/baseline.json) | 宇宙内核、记忆与控制台、Zod、MVU 世界书、楼层状态栏、九号机宿主与界面 |
 | v3.3 | [补丁目录](patches/v3.3/) | 异步消息联动、酒馆预设、状态栏主题与折叠、回合资料的 `Set` 兼容修复 |
@@ -44,15 +70,14 @@ node scripts/apply.mjs original-card.json preview
 
 ## 运行回归测试
 
-[回归测试](tests/regression.test.mjs) 需要原版 v4.3 角色卡 JSON。测试会校验原始脚本的基线摘要，并覆盖补丁应用、跨端设置同步、副 API 代发、县城小报并发、消息联动和台账保护。
+使用 Node.js 22 或更高版本和 Git，在仓库根目录运行 `node --test`。缺少原卡时，依赖该版本的用例会明确跳过，独立扩展测试照常执行。发现原卡但基线不符时测试失败。
 
-```sh
-JINHE_V43_CARD="/path/to/original-v4.3.json" node --test tests/regression.test.mjs
-```
+[通用回归测试](tests/regression.test.mjs) 默认读取 `D:/Download/金河县的精神小妹们v4.3.json`。[v5.5 测试](tests/v55.test.mjs) 优先读取 `JINHE_V55_CARD`，未指定时依次查找仓库内的 `.tmp_v55/v5.5.png` 和本机下载目录。测试对比 `git apply --unidiff-zero` 与严格逐行应用的输出，检查脚本语法和卡片回读，并覆盖设置同步、代发、小报并发、消息联动与自定义地名。
 
-在 PowerShell 中运行：
+在 PowerShell 中可显式指定两张原卡。
 
 ```powershell
 $env:JINHE_V43_CARD = 'C:\path\to\original-v4.3.json'
-node --test tests/regression.test.mjs
+$env:JINHE_V55_CARD = 'C:\path\to\original-v5.5.png'
+node --test
 ```

@@ -1,4 +1,7 @@
 import test from 'node:test';
+import { cardPath as v55Path, hasCard as hasV55 } from './v55-card.mjs';
+import { decodeCard, patchCard } from '../scripts/v55.mjs';
+import { applyStrict } from '../scripts/strict.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -9,39 +12,14 @@ import { spawnSync } from 'node:child_process';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = path => fs.readFileSync(resolve(root, path), 'utf8').replace(/^\uFEFF/, '').replaceAll('\r\n', '\n');
-const card = JSON.parse(read(resolve(process.env.JINHE_V43_CARD || 'D:/Download/金河县的精神小妹们v4.3.json')));
+const cardPath = resolve(process.env.JINHE_V43_CARD || 'D:/Download/金河县的精神小妹们v4.3.json');
+const card = fs.existsSync(cardPath) ? JSON.parse(read(cardPath)) : null;
+const cardTest = (name, fn) => test(name, { skip: !card && '缺少 v4.3 原卡，请设置 JINHE_V43_CARD' }, fn);
 const baseline = JSON.parse(read('patches/v4.3/baseline.json'));
 const names = { 'phone-host': '九号随身机', 'memory-console': '记忆与控制台', universe: '宇宙内核' };
 
-function applyStrict(source, patch, path) {
-  const lines = source.split('\n'), out = [];
-  const [from, to, ...diff] = patch.replace(/\n$/, '').split('\n');
-  assert.equal(from, '--- a/scripts/' + path);
-  assert.equal(to, '+++ b/scripts/' + path);
-  let pos = 0, i = 0;
-  while (i < diff.length) {
-    const h = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(diff[i++]);
-    assert.ok(h, 'invalid hunk');
-    const start = Number(h[1]) - 1;
-    assert.ok(start >= pos);
-    out.push(...lines.slice(pos, start));
-    pos = start;
-    const dest = out.length;
-    assert.equal(dest + 1, Number(h[3]));
-    while (i < diff.length && !diff[i].startsWith('@@ ')) {
-      const line = diff[i++] || ' ', op = line[0], content = line.slice(1);
-      assert.ok(' +-'.includes(op) && op);
-      if (op !== '+') assert.equal(lines[pos++], content, path + ' line ' + pos);
-      if (op !== '-') out.push(content);
-    }
-    assert.equal(pos - start, Number(h[2] ?? 1));
-    assert.equal(out.length - dest, Number(h[4] ?? 1));
-  }
-  return out.concat(lines.slice(pos)).join('\n');
-}
-
 const scripts = {};
-for (const [id, short] of Object.entries(names)) {
+if (card) for (const [id, short] of Object.entries(names)) {
   const name = '金河县 · ' + short;
   const record = card.data.extensions.tavern_helper.scripts.find(s => s.name === name);
   let source = record.content.replaceAll('\r\n', '\n');
@@ -51,7 +29,7 @@ for (const [id, short] of Object.entries(names)) {
     source = source.replace(/^const phoneHtml=(".*");$/m, 'const phoneHtml=__JINHE_EMBEDDED_HTML__;');
   }
   const filename = name + (id === 'phone-host' ? '.host.js' : '.js');
-  scripts[id] = applyStrict(source, read('patches/v4.3/' + id + '.patch'), filename);
+  scripts[id] = applyStrict(source, read('patches/v4.3/' + id + '.patch'), 'scripts/' + filename);
   test(id + ' applies exactly at baseline offsets and compiles', () => new vm.Script(scripts[id], { filename }));
 }
 
@@ -64,9 +42,24 @@ const config = (model, extra = {}) => JSON.stringify({ chat: {
   base: 'https://provider.invalid/v1/', model, forward: 'relay', key: 'device-only', ...extra,
 } });
 const tick = () => new Promise(resolve => setImmediate(resolve));
-const phoneRecord = card.data.extensions.tavern_helper.scripts.find(s => s.name === '金河县 · 九号随身机');
-const phoneHtml = applyStrict(JSON.parse(/^const phoneHtml=(".*");$/m.exec(phoneRecord.content)[1]).replaceAll('\r\n', '\n'),
-  read('patches/v4.3/phone-ui.patch'), 'phoneHtml.html');
+const phoneRecord = card?.data.extensions.tavern_helper.scripts.find(s => s.name === '金河县 · 九号随身机');
+const phoneHtml = card && applyStrict(JSON.parse(/^const phoneHtml=(".*");$/m.exec(phoneRecord.content)[1]).replaceAll('\r\n', '\n'),
+  read('patches/v4.3/phone-ui.patch'), 'scripts/phoneHtml.html');
+
+const phones = [];
+if (card) phones.push({ version: 'v4.3', scripts, phoneHtml });
+if (hasV55) {
+  const [v55] = decodeCard(fs.readFileSync(v55Path)).cards;
+  patchCard(v55);
+  const host = (v55.data || v55).extensions.tavern_helper.scripts.find(s => s.name === '金河县 · 九号随身机').content;
+  phones.push({ version: 'v5.5', scripts: { 'phone-host': host },
+    phoneHtml: JSON.parse(/^const phoneHtml=(".*");$/m.exec(host)[1]) });
+}
+
+function phoneTest(name, run) {
+  if (!phones.length) test.skip(name, run);
+  for (const phone of phones) test(phone.version + ' ' + name, () => run(phone));
+}
 
 function memoryStorage(initial, backing, onWrite) {
   class Storage {
@@ -355,7 +348,7 @@ function cardRuntime(id, db, initial = {}, worlds = database()) {
 
 for (const id of ['memory-console', 'universe']) {
   const isMemory = id === 'memory-console';
-  test(id + ' distinguishes legacy, missing, disabled and failed reads without transient LS publication', async () => {
+  cardTest(id + ' distinguishes legacy, missing, disabled and failed reads without transient LS publication', async () => {
     for (const state of ['legacy', 'no-store']) {
       const { box, hostPage } = cardRuntime(id, database({}, state), { [API]: config('legacy') });
       assert.equal(box.readPhoneChatApi(), null);
@@ -380,7 +373,7 @@ for (const id of ['memory-console', 'universe']) {
     assert.equal(await box.refreshPhoneChatApi(), null);
   });
 
-  test(id + ' relay preserves messages, routing, model-specific limits and text response formats', async () => {
+  cardTest(id + ' relay preserves messages, routing, model-specific limits and text response formats', async () => {
     const e = cardRuntime(id, database());
     for (const model of ['standard', 'o3-mini']) {
       e.db.rows.set(API, config(model, { base: 'https://provider.invalid/v1/chat/completions/' }));
@@ -417,7 +410,7 @@ for (const id of ['memory-console', 'universe']) {
     assert.equal(e.requests.at(-1).opts.headers.Authorization, 'Bearer device-only');
   });
 
-  test(id + ' surfaces HTTP 200 errors, missing Tavern headers and deadline aborts', async () => {
+  cardTest(id + ' surfaces HTTP 200 errors, missing Tavern headers and deadline aborts', async () => {
     const e = cardRuntime(id, database({ [API]: config('model') }));
     const check = async pattern => {
       if (isMemory) await assert.rejects(e.invoke(), pattern);
@@ -436,7 +429,7 @@ for (const id of ['memory-console', 'universe']) {
   });
 }
 
-test('gazette locks before reading IDB and releases on validation errors and completion', async () => {
+cardTest('gazette locks before reading IDB and releases on validation errors and completion', async () => {
   const e = cardRuntime('universe', database());
   const first = e.invoke();
   assert.match((await e.invoke()).error, /生成中/);
@@ -450,7 +443,7 @@ test('gazette locks before reading IDB and releases on validation errors and com
   assert.equal(e.requests.length, 1);
 });
 
-test('drawer handlers restore the independent bundle and copy editable drafts without saving secrets across modes', async () => {
+cardTest('drawer handlers restore the independent bundle and copy editable drafts without saving secrets across modes', async () => {
   const e = cardRuntime('memory-console', database({ [API]: config('phone') }),
     { [OWN]: JSON.stringify({ baseUrl: 'https://own.invalid', model: 'own', apiKey: 'independent', forward: 'self' }) });
   const { box } = e;
@@ -489,7 +482,7 @@ test('drawer handlers restore the independent bundle and copy editable drafts wi
 });
 
 
-test('phone host commits the deletion marker with the record and refuses stale migration after restart', async () => {
+phoneTest('phone host commits the deletion marker with the record and refuses stale migration after restart', async ({ scripts }) => {
   const db = database({ [API]: config('v43') });
   const ls = memoryStorage({ [API]: config('stale') });
   const notifications = [];
@@ -515,7 +508,31 @@ test('phone host commits the deletion marker with the record and refuses stale m
   assert.equal(page.__jinhePhoneChatApi, null);
 });
 
-test('journal prioritizes recent contacts, caps exactly at 30000 and preserves insertion order', () => {
+test('v5.5 auxiliary API rechecks IDB before send and clears deleted credentials', {skip: !hasV55}, async () => {
+  const { scripts } = phones.find(p => p.version === 'v5.5');
+  const source = scripts['phone-host'];
+  const db = database({ [API]: config('first', {remember:true}) });
+  const hostPage = { indexedDB: db, localStorage: memoryStorage({ [OWN]: JSON.stringify({usePhoneApi:true}) }) };
+  const phoneStorage = createHost(scripts, hostPage);
+  await phoneStorage.prepare();
+  const sent = [];
+  const box = { URL, hostPage, phoneStorage, disposed:false, phoneStoryScope: () => ({chat:'A',character:'C'}),
+    relayChat: (_, messages, cfg) => sent.push(cfg.model) };
+  vm.runInNewContext(['readPhoneAuxConfig','parseBase','relayBaseURL'].map(name => declaration(source,name)).join('\n') +
+    '\n' + source.slice(source.indexOf('const phoneAuxApi ='), source.indexOf('const jinheSesePrefix')) +
+    '\nthis.api = phoneAuxApi;', box);
+  assert.equal(box.api.describe().model, 'first');
+  db.rows.set(API, config('second', {remember:true}));
+  await box.api.request('system','message');
+  assert.deepEqual(sent, ['second']);
+  db.rows.delete(API);
+  await assert.rejects(box.api.request('system','message'), /九号机/);
+  assert.equal(box.api.available(), false);
+  assert.equal(hostPage.__jinhePhoneChatApi, null);
+  assert.deepEqual(sent, ['second']);
+});
+
+phoneTest('journal prioritizes recent contacts, caps exactly at 30000 and preserves insertion order', ({ scripts }) => {
   const encode = vm.runInNewContext('(' + declaration(scripts['phone-host'], 'encodeSeseJournal') + ')');
   for (const contacts of [29998, 30000, 30001]) {
     const done = new Set(['line:first', 'contact:0', 'line:middle']);
@@ -529,10 +546,11 @@ test('journal prioritizes recent contacts, caps exactly at 30000 and preserves i
   }
 });
 
-test('visibility listener immediately replays a bounded backlog in both directions and destroy unregisters it', async () => {
+phoneTest('visibility listener immediately replays a bounded backlog in both directions and destroy unregisters it', async ({ scripts }) => {
   const source = scripts['phone-host'], listeners = new Map(), calls = [], written = [];
-  const hostDocument = { hidden: false, addEventListener: (k, v) => listeners.set(k, v),
-    removeEventListener(k, v) { assert.equal(listeners.get(k), v); listeners.delete(k); } };
+  const hostDocument = { hidden: false,
+    addEventListener(k, v) { assert.equal(k, 'visibilitychange'); listeners.set(v, v); },
+    removeEventListener(k, v) { assert.equal(k, 'visibilitychange'); assert.ok(listeners.delete(v)); } };
   const scope = { chat: 'scope', character: 'card' }, data = { friends: ['p'], knownIds: ['p'], presentIds: [], people: { p: { name: '测试' } } };
   const year = { archive: [{ chats: { p: [] } }] }, remote = [];
   const storage = memoryStorage({ archive: JSON.stringify(year) });
@@ -553,6 +571,9 @@ test('visibility listener immediately replays a bounded backlog in both directio
     mountShell() {}, bindLauncherDrag() {}, hostNotice: { addEventListener() {} }, bar: { querySelector: () => ({ addEventListener() {} }) },
     bindDrag() {}, fitDrawer() {}, on() {}, getButtonEvent() {}, title: '', open() {}, tavern_events: {}, sendUpdate() {},
     injectPhoneStory() {}, schedulePhoneInbox() {}, console,
+    globalTimeApi: {}, phoneAuxApi: {}, resolvePhoneCustomPlace() {}, jinheRecordDiag() {},
+    mountJinheFeatures() {}, mountJinheStoryImages() {}, stopJinheFeatures() {}, hideInboxNotice() {},
+    panel: {hidden:true}, syncPhoneVisibility() {}, injectJinhePlays() {}, clearJinhePlaysAfterReply() {},
   };
   // Run the actual startup callback, timer, visibility handler, planner, writer and cleanup.
   const start = source.indexOf('$(async()=>{');
@@ -572,14 +593,14 @@ test('visibility listener immediately replays a bounded backlog in both directio
   await box.timer();
   assert.deepEqual(calls, [Number.MAX_SAFE_INTEGER]);
   hostDocument.hidden = false;
-  listeners.get('visibilitychange')();
+  for (const listener of listeners.values()) listener();
   await tick();
   assert.deepEqual(calls, [Number.MAX_SAFE_INTEGER,Number.MAX_SAFE_INTEGER]);
   assert.equal(written.length, 350);
   assert.equal(JSON.parse(storage.getItem('archive')).archive[0].chats.p.length, 700);
   assert.ok(JSON.parse(storage.getItem('archive:sese-sync-v1')).includes('line:sese:p:jinhe_nine_n0'));
   box.destroy();
-  assert.equal(listeners.has('visibilitychange'), false);
+  assert.equal(listeners.size, 0);
   assert.equal(box.cleared, true);
 });
 
@@ -726,7 +747,7 @@ test('IDB commit conflict restores the device value and the second pull publishe
   }
 });
 
-test('readonly IDB completion cannot restore a snapshot over a concurrent commit', async () => {
+cardTest('readonly IDB completion cannot restore a snapshot over a concurrent commit', async () => {
   const e = cardRuntime('universe', database({ [API]: config('first') }));
   e.db.beforeCommit = mode => {
     delete e.db.beforeCommit;
@@ -900,7 +921,7 @@ test('LS edit and delete retain their revisions when pending metadata hits quota
 });
 
 for (const id of ['memory-console', 'universe']) {
-  test(id + ' overlapping refresh after API deletion sends zero requests to the disabled provider', async () => {
+  cardTest(id + ' overlapping refresh after API deletion sends zero requests to the disabled provider', async () => {
     const e = cardRuntime(id, database({ [API]: config('disabled-next') }));
     assert.equal((await e.box.refreshPhoneChatApi()).model, 'disabled-next');
     e.db.rows.delete(API);
@@ -915,7 +936,7 @@ for (const id of ['memory-console', 'universe']) {
   });
 }
 
-test('gazette cancels chat switches during IDB and during HTTP, then releases the lock', async () => {
+cardTest('gazette cancels chat switches during IDB and during HTTP, then releases the lock', async () => {
   for (const timing of ['IDB','HTTP']) {
     const e = cardRuntime('universe', database({ [API]: config('model') }));
     const other = { gazettes: [] };
@@ -967,7 +988,7 @@ test('malformed credential URLs never enter serialized new or existing profile b
   }
 });
 
-test('gazette cancels independent floor and archive revision advances during IDB and HTTP waits', async () => {
+cardTest('gazette cancels independent floor and archive revision advances during IDB and HTTP waits', async () => {
   for (const phase of ['IDB', 'HTTP']) for (const advance of ['floor', 'revision']) {
     const e = cardRuntime('universe', database({ [API]: config('model') }));
     let floor = 11, saves = 0, notifications = 0;
@@ -1040,7 +1061,7 @@ test('dual metadata quota survives reload before debounce and reports immediate 
   }
 });
 
-test('gazette detects another page committing revision two before HTTP or during HTTP', async () => {
+cardTest('gazette detects another page committing revision two before HTTP or during HTTP', async () => {
   for (const phase of ['before', 'during']) for (const layer of ['LS', 'IDB', 'both']) {
     const worlds = database(), db = database({ [API]: config('model') });
     const a = cardRuntime('universe', db, {}, worlds), b = cardRuntime('universe', db, {}, worlds);
@@ -1078,7 +1099,7 @@ test('gazette detects another page committing revision two before HTTP or during
   }
 });
 
-test('opening an old chat after extension and host startup preserves deleted API settings', async () => {
+phoneTest('opening an old chat after extension and host startup preserves deleted API settings', async ({ scripts, phoneHtml }) => {
   for (const layer of ['durable', 'meta']) {
     const archiveKey = 'jinhe-phone-v142-design-2:chat:old:card:test';
     const old = JSON.parse(config('old', { remember: true }));
@@ -1089,7 +1110,7 @@ test('opening an old chat after extension and host startup preserves deleted API
     const e = settings({ db, local: layer === 'meta' ? { [META]: JSON.stringify({ [API]: mark }) } : {},
       profile: { [API]: { value: config('old'), updatedAt: 7 } } });
     assert.equal(await e.sync.whenReady(), true);
-    const phoneStorage = createHost(e.box);
+    const phoneStorage = createHost(scripts, e.box);
     await phoneStorage.prepare(archiveKey);
     assert.equal(phoneStorage.isApiSettingsDeleted(), true);
     const bridgeStorage = /storage:(\{getItem:phoneStorage\.getItem,[^}]+\})/.exec(scripts['phone-host'])[1];
@@ -1120,14 +1141,14 @@ test('opening an old chat after extension and host startup preserves deleted API
   }
 });
 
-test('archive API migration claims an empty record but preserves a deletion committed after prepare', async () => {
+phoneTest('archive API migration claims an empty record but preserves a deletion committed after prepare', async ({ scripts }) => {
   const db = database();
   const page = { indexedDB: db, localStorage: memoryStorage({}) };
-  const host = createHost(page, undefined, () => {});
+  const host = createHost(scripts, page, undefined, () => {});
   await host.prepare();
   await host.migrateApiSettings(config('legacy'));
   assert.equal(db.rows.get(API), config('legacy'));
-  const writer = createHost(page);
+  const writer = createHost(scripts, page);
   await writer.prepare();
   await writer.removeItem(API);
   const stamp = structuredClone(db.rows.get(META + ':' + API));
@@ -1137,19 +1158,19 @@ test('archive API migration claims an empty record but preserves a deletion comm
   assert.equal(page.__jinhePhoneChatApi, null);
 });
 
-function createHost(page, onFrameChange, onError = assert.fail) {
+function createHost(scripts, page, onFrameChange, onError = assert.fail) {
   const create = vm.runInNewContext('(' + declaration(scripts['phone-host'], 'createJinhePhoneStorage') + ')');
   return create(page, onError, onFrameChange);
 }
 
-test('extension-first empty IDB allows host migration, including legacy empty ownership markers, exactly once', async () => {
+phoneTest('extension-first empty IDB allows host migration, including legacy empty ownership markers, exactly once', async ({ scripts }) => {
   for (const previous of [undefined, { source: 'idb' }, { source: 'ls', updatedAt: 11 }]) {
     const db = database(previous?.source === 'idb' ? { [META + ':' + API]: previous } : {});
     const e = settings({ db, local: { [API]: config('only-device-copy'), [META]: JSON.stringify({ [API]: previous }) } });
     await e.sync.whenReady();
     assert.equal(db.rows.has(API), false);
     assert.deepEqual(db.rows.get(META + ':' + API), previous?.source === 'idb' ? previous : undefined);
-    const host = createHost(e.box);
+    const host = createHost(scripts, e.box);
     await host.prepare();
     await e.sync.whenReady();
     assert.equal(e.ls.getItem(API), null);
@@ -1169,7 +1190,7 @@ test('extension-first empty IDB allows host migration, including legacy empty ow
   }
 });
 
-test('extension-first upgrade recovers matching device secrets from a previously synced LS profile', async () => {
+phoneTest('extension-first upgrade recovers matching device secrets from a previously synced LS profile', async ({ scripts }) => {
   for (const scenario of ['equal revision', 'newer remote', 'different endpoint', 'durable deletion']) {
     const legacy = settings();
     await legacy.sync.whenReady();
@@ -1195,7 +1216,7 @@ test('extension-first upgrade recovers matching device secrets from a previously
     if (scenario === 'durable deletion') db.rows.set(META + ':' + API, { source: 'idb', updatedAt: ts + 1, deleted: true });
     const e = settings({ db, storage: memoryStorage({}, legacy.ls.values), profile });
     assert.equal(await e.sync.whenReady(), true);
-    const host = createHost(e.box);
+    const host = createHost(scripts, e.box);
     await host.prepare();
     const row = JSON.parse(db.rows.get(API));
     assert.deepEqual(JSON.parse(host.getItem(API)), row);
@@ -1257,10 +1278,10 @@ test('two tabs replay LS pulls, writes and deletes at the original version and a
   }
 });
 
-test('two actual host and extension contexts propagate IDB commit and deletion via only the shared meta event', async () => {
+phoneTest('two actual host and extension contexts propagate IDB commit and deletion via only the shared meta event', async ({ scripts }) => {
   const db = database({ [API]: config('first') });
   const { pages: [a,b], events, deliver } = await twoPages(db);
-  const writer = createHost(a.box), reader = createHost(b.box);
+  const writer = createHost(scripts, a.box), reader = createHost(scripts, b.box);
   await writer.prepare();
   await reader.prepare();
   for (const value of [config('second'), null]) {
@@ -1285,7 +1306,7 @@ test('two actual host and extension contexts propagate IDB commit and deletion v
   writer.dispose(); reader.dispose();
 });
 
-test('same-page pull refreshes prepared host and the running phone settings, retaining optimistic conflict checks', async () => {
+phoneTest('same-page pull refreshes prepared host and the running phone settings, retaining optimistic conflict checks', async ({ scripts, phoneHtml }) => {
   const e = settings({ db: database({ [API]: config('first') }) });
   await e.sync.whenReady();
   const session = [], notifications = [];
@@ -1299,7 +1320,7 @@ test('same-page pull refreshes prepared host and the running phone settings, ret
   const wiring = { hostPage: e.box, createJinhePhoneStorage: createHostForFrame, phoneSessionConfigs: new Map([['old',{}]]),
     activeFrame: { contentWindow: ui } };
   const errors = [];
-  function createHostForFrame(page, onError, onFrameChange) { return createHost(page, onFrameChange, error => errors.push(error)); }
+  function createHostForFrame(page, onError, onFrameChange) { return createHost(scripts, page, onFrameChange, error => errors.push(error)); }
   vm.runInNewContext(source.slice(start, source.indexOf('const hostDocument=', start)) + '\nthis.host = phoneStorage;', wiring);
   const host = wiring.host;
   await host.prepare();
@@ -1320,12 +1341,12 @@ test('same-page pull refreshes prepared host and the running phone settings, ret
   host.dispose();
 });
 
-test('a focused form submits its render-time baseline and a conflict preserves the pulled settings', async () => {
+phoneTest('a focused form submits its render-time baseline and a conflict preserves the pulled settings', async ({ scripts, phoneHtml }) => {
   const e = settings({ db: database({ [API]: config('first', { remember: true }) }) });
   await e.sync.whenReady();
   let form, renders = 0, archiveWrites = 0;
   const errors = [], feedback = { textContent: '' };
-  const host = createHost(e.box, (key, value) => ui.receiveJinheStorageChange(key, value), err => errors.push(err.message));
+  const host = createHost(scripts, e.box, (key, value) => ui.receiveJinheStorageChange(key, value), err => errors.push(err.message));
   await host.prepare();
   const defaults = { chat: { provider: 'openai', base: '', model: '', key: '', forward: 'self', remember: false }, image: {} };
   const ui = { phoneStorage: host, phoneApiSettingsKey: API, defaults, URL, CustomEvent, settings: JSON.parse(host.getItem(API)),
@@ -1374,7 +1395,7 @@ test('a focused form submits its render-time baseline and a conflict preserves t
   host.dispose();
 });
 
-test('three production relay senders resolve identical upstream paths and reject query and fragment before fetch', async () => {
+cardTest('three production relay senders resolve identical upstream paths and reject query and fragment before fetch', async () => {
   const phone = { URL, relayContext: () => ({}), phoneRequestMessages: x => x, readPhoneReply: () => 'ok' };
   const sent = [];
   phone.fetch = async (endpoint, opts) => {
@@ -1415,7 +1436,7 @@ test('three production relay senders resolve identical upstream paths and reject
   }
 });
 
-test('drawer preserves keystrokes after delayed fill and retains the full draft when persistence fails', async () => {
+cardTest('drawer preserves keystrokes after delayed fill and retains the full draft when persistence fails', async () => {
   const e = cardRuntime('memory-console', database({ [API]: config('late') }),
     { [OWN]: JSON.stringify({ model: 'saved', usePhoneApi: false }) });
   const messages = [], hint = {}, fields = {};
