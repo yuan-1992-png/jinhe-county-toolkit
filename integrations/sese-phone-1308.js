@@ -1,6 +1,6 @@
 function isSupportedJinheAvatar(name) {
     if (typeof name !== 'string' || !name) return false;
-    return /^(?:金河县的精神小妹们v\d+(?:\.\d+){1,2}|(?:金河县的精神小妹们)?v\d+(?:\.\d+){1,2}\s*·\s*九号随身机(?:（九号机数据库版）)?)(?:_?\d+)?\.png$/i.test(name.trim());
+    return /^(?:金河县的精神小妹们v\d+(?:\.\d+){1,2}|(?:金河县的精神小妹们)?v\d+(?:\.\d+){1,2}\s*·\s*(?:九号随身机(?:（九号机数据库版）)?|统一经济))(?:_?\d+)?\.png$/i.test(name.trim());
 }
 const jinheSeseApi = (() => {
     const host = (0, v.NP)();

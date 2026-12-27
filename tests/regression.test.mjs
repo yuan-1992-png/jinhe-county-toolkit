@@ -623,6 +623,7 @@ test('companion and injected ledger guard recognize the same supported avatar na
   const cases = [
     ['v4.3 · 九号随身机.png', true], ['v4.3.png', false], ['金河县的精神小妹们v4.3.png', true], ['金河县的精神小妹们v4.3 · 九号随身机.png', true],
     ['金河县的精神小妹们v2.0 · 九号随身机（九号机数据库版）.png', true], ['金河县的精神小妹们v1.6.4 · 九号随身机.png', true],
+    ['金河县的精神小妹们v6.1 · 统一经济.png', true],
     ['金河县的精神小妹们v4..x · 九号随身机.png', false], ['金河县的精神小妹们v4.3-other · 九号随身机.png', false],
     ['金河县的精神小妹们v4.3 · 九号随身机-extra.png', false], ['其他v4.3 · 九号随身机.png', false],
     ['金河县的精神小妹们v2.0 · 九号随身机_1.png', true], ['金河县的精神小妹们v2.0 · 九号随身机1.png', true],
