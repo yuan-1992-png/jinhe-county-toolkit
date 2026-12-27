@@ -1,0 +1,19 @@
+{
+  "id": "6b3fa3c9-fac5-45f1-bf3d-3cab3ce25a1d",
+  "scriptName": "金河县·隐藏 ap-pad 残留标签",
+  "findRegex": "/(?:(?:[<＜]|&lt;|&#0*60;|&#x0*3c;)[\\/／]?ap-pad(?:[>＞]|&gt;|&#0*62;|&#x0*3e;)|《[\\/／]?ap-pad》)/gi",
+  "replaceString": "",
+  "trimStrings": [],
+  "placement": [
+    1,
+    2,
+    6
+  ],
+  "disabled": false,
+  "markdownOnly": true,
+  "promptOnly": true,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

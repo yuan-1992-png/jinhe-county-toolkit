@@ -1,0 +1,17 @@
+{
+  "id": "6b3fa3c9-fac5-45f1-bf3d-3cab3ce25a03",
+  "scriptName": "金河县·对模型隐藏变量更新",
+  "findRegex": "/<UpdateVariable\\s*>[\\s\\S]*?<\\/UpdateVariable\\s*>/gi",
+  "replaceString": "",
+  "trimStrings": [],
+  "placement": [
+    2
+  ],
+  "disabled": false,
+  "markdownOnly": false,
+  "promptOnly": true,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

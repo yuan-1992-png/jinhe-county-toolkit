@@ -1,0 +1,17 @@
+{
+  "id": "6b3fa3c9-fac5-45f1-bf3d-3cab3ce25a05",
+  "scriptName": "金河县·有更新时补出状态栏",
+  "findRegex": "/^(?![\\s\\S]*<StatusPlaceHolderImpl\\s*\\/\\s*>)([\\s\\S]*?)<UpdateVariable\\s*>[\\s\\S]*?<\\/UpdateVariable\\s*>([\\s\\S]*)$/i",
+  "replaceString": "$1$2\n\n<StatusPlaceHolderImpl/>",
+  "trimStrings": [],
+  "placement": [
+    2
+  ],
+  "disabled": false,
+  "markdownOnly": true,
+  "promptOnly": false,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

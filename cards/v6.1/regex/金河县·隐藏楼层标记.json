@@ -1,0 +1,19 @@
+{
+  "id": "6b3fa3c9-fac5-45f1-bf3d-3cab3ce25a1c",
+  "scriptName": "金河县·隐藏楼层标记",
+  "findRegex": "/[ \\t]*(?:(?:[<＜]|&lt;|&#0*60;|&#x0*3c;)[!！]--|《《[!！]?-{0,2})[ \\t]*jinhe-floor[:：][ \\t]*(?:\\d+(?:[:：][ \\t]*[a-f0-9]{0,32})?)?(?:--(?:[>＞]|&gt;|&#0*62;|&#x0*3e;)|》{1,2})?/gi",
+  "replaceString": "",
+  "trimStrings": [],
+  "placement": [
+    1,
+    2,
+    6
+  ],
+  "disabled": false,
+  "markdownOnly": true,
+  "promptOnly": true,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}

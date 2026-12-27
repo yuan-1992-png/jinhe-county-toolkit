@@ -1,0 +1,17 @@
+{
+  "id": "6b3fa3c9-fac5-45f1-bf3d-3cab3ce25a09",
+  "scriptName": "金河县·隐藏代码块内的裸JSONPatch",
+  "findRegex": "/(^|\\r?\\n)[ \\t]*\\x60{3}[ \\t]*(?:json(?:patch)?)?[ \\t]*\\r?\\n[ \\t]*\\[[\\s\\\\]*\\{(?=[^{}]*\"op\"\\s*:\\s*\"(?:add|replace|remove|move|copy|test|delta|insert)\")(?=[^{}]*\"path\"\\s*:\\s*\"\\/(?:scene|player|active_girls|collection|turn_request|roster_index|world_ledger|event_queue)(?=[/\"]))[\\s\\S]*?\\}[\\s\\\\]*\\][ \\t]*\\r?\\n[ \\t]*\\x60{3}[ \\t]*(?=\\r?\\n|$)/gi",
+  "replaceString": "$1",
+  "trimStrings": [],
+  "placement": [
+    2
+  ],
+  "disabled": false,
+  "markdownOnly": true,
+  "promptOnly": true,
+  "runOnEdit": true,
+  "substituteRegex": 0,
+  "minDepth": null,
+  "maxDepth": null
+}
