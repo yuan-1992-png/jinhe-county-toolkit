@@ -182,9 +182,15 @@ try {
     flags.set(args[i],resolve(args[i+1]));
   }
   if(flags.has('--version')) {
-    if(flags.get('--version')!=='v5.5'||flags.size!==1) throw Error('v5.5 请单独使用 --version v5.5。');
-    const { runV55 }=await import('./v55.mjs');
-    runV55(resolve(card),resolve(out));
+    const version=flags.get('--version');
+    if(!['v5.5','v6.1'].includes(version)||flags.size!==1) throw Error('请单独使用 --version v5.5 或 --version v6.1。');
+    if(version==='v6.1') {
+      const { runV61 }=await import('./v61.mjs');
+      runV61(resolve(card),resolve(out));
+    } else {
+      const { runV55 }=await import('./v55.mjs');
+      runV55(resolve(card),resolve(out));
+    }
   } else run(resolve(card),resolve(out),flags);
 } catch(error) {
   console.error(error.message);

@@ -2,7 +2,22 @@
 
 为 SillyTavern 中的「金河县」角色卡提供分版本补丁、联动扩展和配套工具。补丁涉及宇宙内核、记忆与控制台、地图与县城小报、MVU 变量和世界书、回合资料、楼层状态栏及九号随身机。仓库也提供九号机设置跨端同步和瑟瑟小手机联动。
 
-角色卡可下载至 **v5.0**，模块补丁最新适配到 **v5.5**，共收录九个版本的补丁。应用补丁前请准备对应版本的原版角色卡。
+角色卡可下载至 **v5.0**，模块补丁最新适配到 **v6.1**，共收录十个版本的补丁。应用补丁前请准备对应版本的原版角色卡。
+
+## v6.1 适配
+
+准备原版「金河县的精神小妹们v6.1 · 统一经济」和 Node.js 22 或更高版本。该版本已移除卡内九号随身机与记忆控制台，手机与记忆由 [jinhe-universe](https://github.com/jinheos/jinhe-universe)（`os7.5` 及以上）接管；世界书与状态栏已原生对齐，仅需移植 `Zod` 自定义地名修复：
+
+```sh
+node scripts/apply.mjs original.png patched.png --version v6.1
+```
+
+| v4.3 / v5.5 补丁 | v6.1 现状 | 适配处理 |
+| --- | --- | --- |
+| `phone-host` / `phone-ui` / `memory-console` | 卡内已移除九号机与记忆控制台（`legacyPhoneRemoved: true`） | **不再需要**（含 `sese-phone-1308.js`、`jinhe-phone-settings-sync`） |
+| `zod` | 仍存在跨自定义地点移动时清空自定义 `location_name` 的问题 | 已迁移 `prevPlace` / `staleName` 修复至 [`patches/v6.1/zod.patch`](patches/v6.1/zod.patch) |
+| `worldbook-mvu` / `status-ui` | 原生已含完整 MVU 规则，状态栏按 `runtimeV4` 交由外部壳层处理 | **无需补丁** |
+| `universe` | 原生已接入 `os7` / `countyPhone` / `JinheUniverse` | 优先使用 `jinhe-universe` `os7.5` 原生联动 |
 
 ## v5.5 适配
 
@@ -41,6 +56,7 @@ node scripts/apply.mjs original.json patched.card.json --version v5.5
 
 | 版本 | 获取方式 | 主要内容 |
 | --- | --- | --- |
+| **v6.1** | [补丁目录](patches/v6.1/) · [基线](patches/v6.1/baseline.json) · [拆卡分支](https://github.com/yuan-1992-png/jinhe-county-toolkit/tree/archive/card-v6.1) | 配合 `jinhe-universe os7.5` 的无九号机统一经济版，`Zod` 自定义地名修复 |
 | **v5.5** | [补丁目录](patches/v5.5/) · [基线](patches/v5.5/baseline.json) | PNG / JSON 一键合并，九号机同步与消息联动、副 API、小报、地名和状态栏兼容修复 |
 | **v5.0** | [下载角色卡 JSON](https://raw.githubusercontent.com/yuan-1992-png/jinhe-county-toolkit/refs/heads/archive/card-v5.0/cards/jinhe-county-v5.0.json) · [原始压缩包](https://github.com/yuan-1992-png/jinhe-county-toolkit/tree/archive/card-v5.0/cards) | 从原卡图片提取的 CCv3 角色卡，可直接导入 SillyTavern |
 | **v4.3** | [补丁目录](patches/v4.3/) · [基线](patches/v4.3/baseline.json) | 宇宙内核、记忆与控制台、Zod、MVU 世界书、楼层状态栏、九号机宿主与界面 |
