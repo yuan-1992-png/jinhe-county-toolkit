@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { createHash } from 'node:crypto';
 import { installApiProxy } from '../integrations/jinhe-universe-toolkit/api_proxy.js';
+import { sha256Hex } from '../integrations/jinhe-universe-toolkit/statusbar.js';
 import { installSceneClock } from '../integrations/jinhe-universe-toolkit/scene_clock.js';
 import { storyTime, gameMinute, compactDone, contacts, planSync } from '../integrations/jinhe-universe-toolkit/sync_core.js';
 import { createSync } from '../integrations/jinhe-universe-toolkit/sync.js';
@@ -1094,4 +1095,112 @@ test('缺密钥、损坏的配置、预设被删均阻断，旧单密钥只服�
     assert.equal(broken.helper.length+broken.native.length,0);
     const absent = proxyFixture(g=>{g.read=()=>({ok:false,status:404});});
     assert.equal(await absent.raw(),'native');
+});
+
+test('纯 JS SHA-256 与 Node crypto 一致，HTTP 非安全上下文无 subtle/CryptoJS 仍可读取状态栏预设', async t => {
+    for (const sample of ['', 'global:preferences', 'a'.repeat(55), 'a'.repeat(56), 'a'.repeat(64), '金河宇宙·状态栏API测试']) {
+        assert.equal(sha256Hex(sample), hash(sample));
+    }
+    const origCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+    const origCryptoJS = Object.getOwnPropertyDescriptor(globalThis, 'CryptoJS');
+    t.after(() => {
+        if (origCrypto) Object.defineProperty(globalThis, 'crypto', origCrypto);
+        else delete globalThis.crypto;
+        if (origCryptoJS) Object.defineProperty(globalThis, 'CryptoJS', origCryptoJS);
+        else delete globalThis.CryptoJS;
+    });
+    Object.defineProperty(globalThis, 'crypto', { value: {}, configurable: true, writable: true });
+    delete globalThis.CryptoJS;
+    const f = proxyFixture((g, host) => {
+        const origGet = host.SillyTavern.getContext;
+        host.SillyTavern.getContext = (...args) => Object.assign(origGet(...args), {
+            getRequestHeaders: () => ({ 'X-CSRF-Token': 'csrf-ok' }),
+        });
+    });
+    assert.equal(await f.raw(), '回复');
+    assert.deepEqual(f.reads[0][1].headers, { 'X-CSRF-Token': 'csrf-ok' });
+});
+
+test('启动瞬间拉取偏好失败后可自动重拉自愈，兼容字符串化密钥影子与清晰脱敏原因提示', async t => {
+    const logs = [];
+    t.mock.method(console, 'warn', (...args) => logs.push(args));
+    let attempts = 0;
+    const f = proxyFixture(g => {
+        g.read = () => {
+            attempts++;
+            if (attempts === 1) throw Error('network-blip');
+            return { ok: true, json: async () => envelope(g.cfg) };
+        };
+    });
+    // 等待启动期首次失败落地后再触发请求，应自动重拉一次并成功
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(attempts, 1);
+    assert.equal(await f.raw(), '回复');
+    assert.equal(attempts, 2);
+
+    // 兼容 extensionSettings.__userscripts.unified_statusbar__settings_v1 为 JSON 字符串
+    const strHost = proxyFixture((g, host) => {
+        const origGet = host.SillyTavern.getContext;
+        host.SillyTavern.getContext = (...args) => {
+            const ctx = origGet(...args);
+            ctx.extensionSettings.__userscripts.unified_statusbar__settings_v1 = JSON.stringify({ secrets: g.secrets });
+            return ctx;
+        };
+    });
+    assert.equal(await strHost.raw(), '回复');
+
+    // 缺少密钥时输出脱敏枚举码和可读提示，且不泄露密钥
+    const noKey = proxyFixture(g => { delete g.secrets.customApiPresetKeys.nano; });
+    await assert.rejects(noKey.raw(), /状态栏 API 请求失败/);
+    assert.match(noKey.warnings[0], /缺少该预设的 API 密钥/);
+    assert.ok(logs.some(row => row[0] === '[jinhe-universe-toolkit:api-proxy]' && row[1] === 'API_KEY_MISSING'));
+});
+
+test('宿主开启函数调用时按精确指纹剥离金河请求 tools 与尾部指令，不碰宿主与其他请求', async () => {
+    const handlers = new Set();
+    const emit = data => { for (const fn of [...handlers]) fn(data); };
+    const f = proxyFixture((g, host) => {
+        const origGet = host.SillyTavern.getContext;
+        host.SillyTavern.getContext = (...args) => Object.assign(origGet(...args), {
+            event_types: { CHAT_COMPLETION_SETTINGS_READY: 'chat_completion_settings_ready' },
+            eventSource: {
+                on(name, fn) { if (name === 'chat_completion_settings_ready') handlers.add(fn); },
+                removeListener(name, fn) { if (name === 'chat_completion_settings_ready') handlers.delete(fn); },
+            },
+        });
+        g.answer = req => {
+            const foreign = {
+                reverse_proxy: 'https://main-host.test/v1',
+                model: 'main-model',
+                tools: [{ type: 'function', function: { name: 'keep_me' } }],
+                tool_choice: 'auto',
+                custom_prompt_post_processing: 'merge',
+                messages: [{ role: 'user', content: '主聊天\n\nCall the `emit_complete_response_abc123` function exactly once.' }],
+            };
+            const ours = {
+                reverse_proxy: 'https://nano.test/v1/chat/completions',
+                model: 'nano-model',
+                tools: [{ type: 'function', function: { name: 'strip_me' } }],
+                tool_choice: 'auto',
+                custom_prompt_post_processing: 'merge_tools',
+                messages: [
+                    { role: 'system', content: '系统' },
+                    { role: 'user', content: '用户\n\nCall the `emit_complete_response_abc123` function exactly once with result.' },
+                ],
+            };
+            emit(foreign);
+            emit(ours);
+            assert.equal(foreign.tools.length, 1);
+            assert.equal(foreign.tool_choice, 'auto');
+            assert.equal(foreign.custom_prompt_post_processing, 'merge');
+            assert.match(foreign.messages[0].content, /emit_complete_response_abc123/);
+            assert.equal(ours.tools, undefined);
+            assert.equal(ours.tool_choice, undefined);
+            assert.equal(ours.custom_prompt_post_processing, '');
+            assert.equal(ours.messages[1].content, '用户');
+            return '干净回复';
+        };
+    });
+    assert.equal(await f.raw(), '干净回复');
+    assert.equal(handlers.size, 0);
 });
