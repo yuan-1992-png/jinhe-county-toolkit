@@ -1,6 +1,18 @@
-# 金河县角色卡补丁与扩展工具集
+# 金河宇宙零侵入增强套件与分版本补丁工具集（`jinhe-universe-toolkit`）
 
-为 SillyTavern 中的「金河县」角色卡提供分版本补丁、联动扩展和配套工具。补丁涉及宇宙内核、记忆与控制台、地图与县城小报、MVU 变量和世界书、回合资料、楼层状态栏及九号随身机。仓库也提供九号机设置跨端同步和瑟瑟小手机联动。
+为 SillyTavern 中的「金河宇宙 / 金河县」角色卡提供**零侵入增强套件**（`jinhe-universe-toolkit`，适配官方 [jinhe-universe](https://github.com/jinheos/jinhe-universe) OS 7.5 与 v6.1 统一经济版）以及 v1.6.4–v6.1 共十个版本的模块补丁、设置同步和小手机联动工具。
+
+> 仓库已由原 `jinhe-county-toolkit`（早期 `jinhe-nine-phone-patches`）正式更名为 **`jinhe-universe-toolkit`**，功能已从单纯的九号随身机补丁扩展为完整的金河宇宙零侵入增强套件与全版本兼容工具集。
+
+## 2026-12-28 更新说明
+
+- **新增零侵入用户扩展 [`integrations/jinhe-universe-toolkit/`](integrations/jinhe-universe-toolkit/README.md)（「金河宇宙 · 零侵入增强套件」）**：完全不修改官方 `jinhe-universe` 仓库（官方任意更新零冲突），一次集成五大能力：
+  1. **九号随身机 ↔ 米米小手机双向微聊记录 & 好友同步**：游戏分钟 ↔ Unix 毫秒 + `storyTime` 双向换算，复用官方 `jinhe-phone:` Web Lock 串行互斥，双前缀 + 30,000 项限容日志 + 游标防死循环与删除复活，250 条分页写入，严格过滤群聊 / 撤回 / 6.1 隐藏与拉黑人物，分叉共用米米 `storageId` 时主动暂停防串档。
+  2. **原生酒馆界面直达快捷入口**：在金河伴侣顶栏与酒馆魔法棒菜单挂载 `📱 随身机` 与 `🎛️ 调卡变量`（修改器）入口，独立浮层不撞 DOM ID，进入沉浸模式自动收起让位，支持 `Esc` / 切聊关闭与地图回退打开官方大中枢。
+  3. **♾️ 无限腰力锁（默认开启）**：仅对金河县城单人存档生效，注入防扣减提示词并在安全空闲期将有限 `player.stamina < 100` 自动补满至合法整数 `100`（不炸 Zod、写盘失败退避 60 秒），伴侣栏与魔法棒一键开关。
+  4. **🔌 状态栏 API 接管路由（默认开启）**：只读复用「色色灵感状态栏 V4.027」已配置的自定义 API 预设（`usb_global_preferences_*.json` + 密钥影子，绝不回写、不露明文密钥），默认跟随状态栏当前激活预设，**按住 Shift 点击**可固定指定预设；严格按调用栈仅接管 `jinhe-universe/` 发起的文本请求（覆盖 6.1 微信私聊 / 群聊 / 朋友圈评论 / 刷帖 / 听风及未手配副手槽，优先经酒馆助手后端转发防 CORS、自动剥离 `<think>`，失败不回退主模型），**绝不拦截主聊天、其他插件或本地画图 / ComfyUI**。
+  5. **只读权威场景时钟暴露**：向 `globalThis.__jinheToolkitApi.getConfirmedSceneClock()` 暴露已核验的 MVU 场景时间，供米米台账时间同步补丁协同使用。
+- **全仓回归验证**：新增 [tests/jinhe-universe-toolkit.test.mjs](tests/jinhe-universe-toolkit.test.mjs)，全仓 `node --test` 共 **166 项测试全部通过**（0 失败、0 跳过）。
 
 角色卡可下载至 **v5.0**，模块补丁最新适配到 **v6.1**，共收录十个版本的补丁。应用补丁前请准备对应版本的原版角色卡。
 
@@ -14,10 +26,12 @@ node scripts/apply.mjs original.png patched.png --version v6.1
 
 | v4.3 / v5.5 补丁 | v6.1 现状 | 适配处理 |
 | --- | --- | --- |
-| `phone-host` / `phone-ui` / `memory-console` | 卡内已移除九号机与记忆控制台（`legacyPhoneRemoved: true`） | **不再需要**（含 `sese-phone-1308.js`、`jinhe-phone-settings-sync`） |
+| `phone-host` / `phone-ui` / `memory-console` | 卡内已移除九号机与记忆控制台（`legacyPhoneRemoved: true`） | 无需旧版补丁或设置同步扩展。可选装[金河宇宙 · 零侵入增强套件](integrations/jinhe-universe-toolkit/README.md)，米米互通需配套 `sese-phone-1308.js` |
 | `zod` | 仍存在跨自定义地点移动时清空自定义 `location_name` 的问题 | 已迁移 `prevPlace` / `staleName` 修复至 [`patches/v6.1/zod.patch`](patches/v6.1/zod.patch) |
 | `worldbook-mvu` / `status-ui` | 原生已含完整 MVU 规则，状态栏按 `runtimeV4` 交由外部壳层处理 | **无需补丁** |
 | `universe` | 原生已接入 `os7` / `countyPhone` / `JinheUniverse` | 优先使用 `jinhe-universe` `os7.5` 原生联动 |
+
+可选扩展 `jinhe-universe-toolkit` 与官方 `jinhe-universe` 分目录安装，不改动官方文件。它提供原生界面的随身机与调卡变量入口、**状态栏 API 接管路由**（让金河文本请求改走状态栏自定义预设、不烧主模型且不碰画图）、只读 MVU 场景时钟桥、**默认开启的无限腰力锁**（仅对金河县城单人存档生效），接入米米 V1.308 维护版后还可双向同步好友和微聊私信。所有开关均可在伴侣栏或魔法棒菜单一键切换。
 
 ## v5.5 适配
 
@@ -56,9 +70,9 @@ node scripts/apply.mjs original.json patched.card.json --version v5.5
 
 | 版本 | 获取方式 | 主要内容 |
 | --- | --- | --- |
-| **v6.1** | [补丁目录](patches/v6.1/) · [基线](patches/v6.1/baseline.json) · [拆卡分支](https://github.com/yuan-1992-png/jinhe-county-toolkit/tree/archive/card-v6.1) | 配合 `jinhe-universe os7.5` 的无九号机统一经济版，`Zod` 自定义地名修复 |
+| **v6.1** | [补丁目录](patches/v6.1/) · [基线](patches/v6.1/baseline.json) · [拆卡分支](https://github.com/yuan-1992-png/jinhe-universe-toolkit/tree/archive/card-v6.1) | 配合 `jinhe-universe os7.5` 的无九号机统一经济版，`Zod` 自定义地名修复与零侵入增强套件 |
 | **v5.5** | [补丁目录](patches/v5.5/) · [基线](patches/v5.5/baseline.json) | PNG / JSON 一键合并，九号机同步与消息联动、副 API、小报、地名和状态栏兼容修复 |
-| **v5.0** | [下载角色卡 JSON](https://raw.githubusercontent.com/yuan-1992-png/jinhe-county-toolkit/refs/heads/archive/card-v5.0/cards/jinhe-county-v5.0.json) · [原始压缩包](https://github.com/yuan-1992-png/jinhe-county-toolkit/tree/archive/card-v5.0/cards) | 从原卡图片提取的 CCv3 角色卡，可直接导入 SillyTavern |
+| **v5.0** | [下载角色卡 JSON](https://raw.githubusercontent.com/yuan-1992-png/jinhe-universe-toolkit/refs/heads/archive/card-v5.0/cards/jinhe-county-v5.0.json) · [原始压缩包](https://github.com/yuan-1992-png/jinhe-universe-toolkit/tree/archive/card-v5.0/cards) | 从原卡图片提取的 CCv3 角色卡，可直接导入 SillyTavern |
 | **v4.3** | [补丁目录](patches/v4.3/) · [基线](patches/v4.3/baseline.json) | 宇宙内核、记忆与控制台、Zod、MVU 世界书、楼层状态栏、九号机宿主与界面 |
 | v3.3 | [补丁目录](patches/v3.3/) | 异步消息联动、酒馆预设、状态栏主题与折叠、回合资料的 `Set` 兼容修复 |
 | v2.0-db | [补丁目录](patches/v2.0-db/) | IndexedDB 版消息联动、酒馆预设、人物档案按需读取 |
@@ -66,7 +80,7 @@ node scripts/apply.mjs original.json patched.card.json --version v5.5
 | v1.9.4 | [补丁目录](patches/v1.9.4/) | 删除自建地产时联动撤回挂牌，钱包可清理残留挂牌 |
 | v1.9.3 | [补丁目录](patches/v1.9.3/) | 剧情日期追踪、绿泡泡联动、熟人重逢与状态栏修复 |
 | v1.8.7 | [补丁目录](patches/v1.8.7/) | 九号机宿主与界面、Zod、回合资料、状态栏 |
-| v1.6.4 | [补丁目录](patches/) | 初版模块补丁、一键合并预览及[旧版资料归档](https://github.com/yuan-1992-png/jinhe-county-toolkit/tree/archive/v1.6.4-assets) |
+| v1.6.4 | [补丁目录](patches/) | 初版模块补丁、一键合并预览及[旧版资料归档](https://github.com/yuan-1992-png/jinhe-universe-toolkit/tree/archive/v1.6.4-assets) |
 
 **v1.8.7 至 v4.3** 使用对应目录的补丁。先备份原版导出并按 `baseline.json` 核对原始模块摘要，再逐个合并角色脚本、内嵌页面、状态栏正则或世界书条目。补丁按各自版本的原始模块生成，请为手头的角色卡选择同版本目录。
 
@@ -80,6 +94,7 @@ node scripts/apply.mjs original-card.json preview
 
 ## 独立扩展与配套文件
 
+- **[金河宇宙 · 零侵入增强套件](integrations/jinhe-universe-toolkit/README.md)** 适用于 v6.1 统一经济版与金河宇宙 OS 7.5。支持随身机和调卡变量直达、无限腰力锁、状态栏 API 接管路由（不走主模型不碰画图）、只读 MVU 场景时钟桥，以及九号机与米米的双向好友和私聊同步。仅同步功能需要 V1.308 维护版适配器，分叉聊天请使用独立的米米存档。
 - **[九号机设置跨端同步](integrations/jinhe-phone-settings-sync/README.md)** 可单独安装到 SillyTavern，无需改动角色卡。它把白名单内的主题、壁纸、自建地点及部分接口配置同步到酒馆服务端，区分本机与远程 API 档案。设备密钥、聊天归档和悬浮球位置留在设备侧。扩展也修复 v1.8.7 起部分 iframe 中「手机自填，由酒馆代发」无法识别宿主的问题。
 - **[瑟瑟小手机适配脚本](integrations/sese-phone-1308.js)** 用于 V1.308 维护版与受支持的九号机版本联动。与跨设备设置同步独立使用。
 - **[其他配套文件](integrations/)** 包括状态栏挂载脚本、台账生日保护和六类生图任务的提示词模板。
@@ -87,6 +102,8 @@ node scripts/apply.mjs original-card.json preview
 ## 运行回归测试
 
 使用 Node.js 22 或更高版本和 Git，在仓库根目录运行 `node --test`。缺少原卡时，依赖该版本的用例会明确跳过，独立扩展测试照常执行。发现原卡但基线不符时测试失败。
+
+[v6.1 实卡回归](tests/v61.test.mjs) 可通过 `JINHE_V61_CARD` 指定原卡 PNG。[增强套件测试](tests/jinhe-universe-toolkit.test.mjs) 直接运行仓库中的米米适配器，使用模拟酒馆与官方接口验证并发保护、存档隔离、消息同步、腰力锁和界面行为。
 
 [通用回归测试](tests/regression.test.mjs) 默认读取 `D:/Download/金河县的精神小妹们v4.3.json`。[v5.5 测试](tests/v55.test.mjs) 优先读取 `JINHE_V55_CARD`，未指定时依次查找仓库内的 `.tmp_v55/v5.5.png` 和本机下载目录。测试对比 `git apply --unidiff-zero` 与严格逐行应用的输出，检查脚本语法和卡片回读，并覆盖设置同步、代发、小报并发、消息联动与自定义地名。
 

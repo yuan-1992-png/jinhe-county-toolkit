@@ -1,0 +1,11 @@
+{
+  "display_name": "金河宇宙 · 零侵入增强套件",
+  "description": "九号机↔米米小手机双向记录与好友同步、随身机/调卡变量直达、无限腰力锁、金河文本请求借用状态栏 API、米米台账只读场景时钟。",
+  "loading_order": 25,
+  "requires": [],
+  "optional": [],
+  "js": "index.js",
+  "version": "1.0.0",
+  "author": "yuan-1992-png/jinhe-universe-toolkit",
+  "auto_update": false
+}
